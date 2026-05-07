@@ -183,13 +183,61 @@
   pointer-events: none;
 }
 
+/* Top HUD */
+.ai-hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 36px;
+  z-index: 5;
+  font-family: "Orbitron", sans-serif;
+}
+.ai-brand { display: flex; align-items: center; gap: 14px; }
+.ai-brand__dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #cfeaff, #3aa0ff 60%, #0a4a8a);
+  box-shadow: 0 0 12px rgba(80,180,255,0.9), 0 0 24px rgba(60,150,255,0.5);
+}
+.ai-brand__name {
+  font-weight: 700; letter-spacing: 0.35em; font-size: 0.95rem;
+  color: #d8efff;
+  text-shadow: 0 0 10px rgba(120,200,255,0.6);
+}
+.ai-status-pill {
+  display: flex; align-items: center; gap: 8px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78rem; letter-spacing: 0.15em;
+  color: rgba(200,230,255,0.85);
+}
+.ai-status-pill__dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #6ec3ff;
+  box-shadow: 0 0 10px #6ec3ff;
+  animation: blink 1.6s ease-in-out infinite;
+}
+
+/* HUD lines layer */
+.ai-hud-lines {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: min(1200px, 95vw);
+  height: 600px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px rgba(100,200,255,0.4));
+}
+
 /* Orb wrapper */
 .ai-orb-wrap {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 480px;
-  height: 480px;
+  width: 380px;
+  height: 380px;
   transform: translate(-50%, -50%);
 }
 
