@@ -150,11 +150,6 @@ function Index() {
         </div>
       </div>
 
-      {/* Bottom status */}
-      <div className="ai-status" aria-live="polite">
-        <h1 className="ai-status__text">SYSTEM ONLINE</h1>
-      </div>
-
       <div className="ai-vignette" />
       <div className="ai-grid" />
     </main>
