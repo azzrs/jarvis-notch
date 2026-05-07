@@ -5,8 +5,8 @@ export const Route = createFileRoute("/")({
   component: Index,
   head: () => ({
     meta: [
-      { title: "AI Core — System Online" },
-      { name: "description", content: "Advanced AI core interface." },
+      { title: "JARVIS — System Online" },
+      { name: "description", content: "JARVIS AI core interface." },
     ],
   }),
 });
@@ -32,48 +32,35 @@ function Index() {
     resize();
     window.addEventListener("resize", resize);
 
-    type P = { a: number; r: number; speed: number; size: number; life: number };
-    const particles: P[] = Array.from({ length: 90 }, () => ({
-      a: Math.random() * Math.PI * 2,
-      r: 140 + Math.random() * 220,
-      speed: (Math.random() * 0.4 + 0.1) * (Math.random() > 0.5 ? 1 : -1) * 0.005,
-      size: Math.random() * 1.6 + 0.3,
+    type P = { x: number; y: number; vx: number; vy: number; size: number; life: number };
+    const particles: P[] = Array.from({ length: 70 }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      vx: (Math.random() - 0.5) * 0.15,
+      vy: (Math.random() - 0.5) * 0.15,
+      size: Math.random() * 1.4 + 0.3,
       life: Math.random(),
     }));
 
-    const start = performance.now();
-    const draw = (t: number) => {
-      const dt = (t - start) / 1000;
-      const cx = w / 2;
-      const cy = h / 2;
+    const draw = () => {
       ctx.clearRect(0, 0, w, h);
-
-      // particles
       for (const p of particles) {
-        p.a += p.speed;
-        p.life += 0.005;
-        const wobble = Math.sin(dt * 0.8 + p.a * 4) * 6;
-        const x = cx + Math.cos(p.a) * (p.r + wobble);
-        const y = cy + Math.sin(p.a) * (p.r + wobble);
-        const alpha = 0.25 + 0.5 * Math.abs(Math.sin(p.life));
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life += 0.008;
+        if (p.x < 0) p.x = w;
+        if (p.x > w) p.x = 0;
+        if (p.y < 0) p.y = h;
+        if (p.y > h) p.y = 0;
+        const alpha = 0.2 + 0.5 * Math.abs(Math.sin(p.life));
         ctx.beginPath();
         ctx.fillStyle = `rgba(120,200,255,${alpha})`;
         ctx.shadowColor = "rgba(80,180,255,0.9)";
-        ctx.shadowBlur = 8;
-        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.shadowBlur = 6;
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.shadowBlur = 0;
-
-      // faint connection arcs
-      ctx.strokeStyle = "rgba(100,180,255,0.06)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 5; i++) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, 180 + i * 30 + Math.sin(dt + i) * 4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -87,55 +74,85 @@ function Index() {
     <main className="ai-stage">
       <canvas ref={canvasRef} className="ai-particles" />
 
+      {/* Top HUD bar */}
+      <header className="ai-hud-top">
+        <div className="ai-brand">
+          <span className="ai-brand__dot" />
+          <span className="ai-brand__name">JARVIS</span>
+        </div>
+        <div className="ai-status-pill">
+          <span className="ai-status-pill__dot" />
+          <span>Online</span>
+        </div>
+      </header>
+
+      {/* Orb + HUD */}
       <div className="ai-orb-wrap">
-        {/* outer rotating rings */}
+        {/* HUD lines extending from the orb */}
+        <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
+          <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
+            <line x1="0" y1="260" x2="520" y2="260" />
+            <line x1="0" y1="300" x2="500" y2="300" />
+            <line x1="0" y1="340" x2="540" y2="340" />
+            <line x1="680" y1="260" x2="1200" y2="260" />
+            <line x1="700" y1="300" x2="1200" y2="300" />
+            <line x1="660" y1="340" x2="1200" y2="340" />
+            <line x1="0" y1="400" x2="460" y2="400" />
+            <line x1="740" y1="220" x2="1200" y2="220" />
+          </g>
+          <g fill="rgba(160,220,255,0.9)">
+            {Array.from({ length: 14 }).map((_, i) => (
+              <circle key={`l-${i}`} cx={40 + i * 35} cy={i % 2 === 0 ? 260 : 340} r="1.5" />
+            ))}
+            {Array.from({ length: 14 }).map((_, i) => (
+              <circle key={`r-${i}`} cx={720 + i * 35} cy={i % 2 === 0 ? 300 : 220} r="1.5" />
+            ))}
+          </g>
+          <g fontFamily="JetBrains Mono, monospace" fill="rgba(170,225,255,0.85)" fontSize="10" letterSpacing="2">
+            <text x="760" y="200">SYS_STATUS: OPTIMAL</text>
+            <text x="760" y="214">SCAN_ACTIVE [00.0.2]</text>
+            <text x="40" y="430">JARVIS</text>
+            <text x="40" y="444" opacity="0.6">v1.0.7 // ONLINE</text>
+          </g>
+          <g stroke="rgba(120,200,255,0.4)" strokeWidth="0.8" fill="none">
+            <path d="M520 260 L580 290 L620 290" />
+            <path d="M680 340 L640 310 L600 310" />
+          </g>
+        </svg>
+
+        {/* Outer rotating rings */}
         <svg className="ai-ring ai-ring--1" viewBox="0 0 300 300">
-          <defs>
-            <linearGradient id="rg1" x1="0" x2="1">
-              <stop offset="0" stopColor="#7ecbff" stopOpacity="0" />
-              <stop offset="0.5" stopColor="#7ecbff" stopOpacity="1" />
-              <stop offset="1" stopColor="#7ecbff" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <circle cx="150" cy="150" r="140" fill="none" stroke="url(#rg1)" strokeWidth="1" strokeDasharray="6 10" />
+          <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(120,200,255,0.5)" strokeWidth="1" />
+          <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(160,220,255,0.95)" strokeWidth="1.4" strokeDasharray="50 380" />
         </svg>
         <svg className="ai-ring ai-ring--2" viewBox="0 0 300 300">
-          <circle cx="150" cy="150" r="120" fill="none" stroke="rgba(120,200,255,0.45)" strokeWidth="0.8" strokeDasharray="2 6" />
-          <circle cx="150" cy="150" r="120" fill="none" stroke="rgba(120,200,255,0.9)" strokeWidth="1.2" strokeDasharray="40 320" />
+          <circle cx="150" cy="150" r="115" fill="none" stroke="rgba(120,200,255,0.55)" strokeWidth="1" strokeDasharray="3 8" />
         </svg>
         <svg className="ai-ring ai-ring--3" viewBox="0 0 300 300">
-          <circle cx="150" cy="150" r="100" fill="none" stroke="rgba(140,210,255,0.3)" strokeWidth="0.6" />
-          <g stroke="rgba(180,230,255,0.85)" strokeWidth="1.2" strokeLinecap="round">
+          <circle cx="150" cy="150" r="92" fill="none" stroke="rgba(140,210,255,0.6)" strokeWidth="0.8" />
+          <g stroke="rgba(180,230,255,0.8)" strokeWidth="1" strokeLinecap="round">
             {Array.from({ length: 24 }).map((_, i) => {
               const a = (i / 24) * Math.PI * 2;
-              const x1 = 150 + Math.cos(a) * 96;
-              const y1 = 150 + Math.sin(a) * 96;
-              const x2 = 150 + Math.cos(a) * (i % 3 === 0 ? 108 : 102);
-              const y2 = 150 + Math.sin(a) * (i % 3 === 0 ? 108 : 102);
+              const x1 = 150 + Math.cos(a) * 88;
+              const y1 = 150 + Math.sin(a) * 88;
+              const x2 = 150 + Math.cos(a) * (i % 3 === 0 ? 100 : 94);
+              const y2 = 150 + Math.sin(a) * (i % 3 === 0 ? 100 : 94);
               return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} />;
             })}
           </g>
         </svg>
 
-        {/* core */}
+        {/* Core */}
         <div className="ai-core">
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
-          <div className="ai-core__scan" />
         </div>
       </div>
 
+      {/* Bottom status */}
       <div className="ai-status" aria-live="polite">
-        <span className="ai-status__dot" />
         <h1 className="ai-status__text">SYSTEM ONLINE</h1>
-        <div className="ai-status__sub">
-          <span>NEURAL LINK</span>
-          <span>•</span>
-          <span>v3.14.2</span>
-          <span>•</span>
-          <span>SECURE</span>
-        </div>
       </div>
 
       <div className="ai-vignette" />
