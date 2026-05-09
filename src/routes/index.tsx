@@ -18,6 +18,105 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const chat = useServerFn(chatWithGemini);
+  const tts = useServerFn(synthesizeSpeech);
+  const [status, setStatus] = useState<Status>("idle");
+  const [transcript, setTranscript] = useState("");
+  const [reply, setReply] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const historyRef = useRef<ChatMsg[]>([]);
+  const recognitionRef = useRef<any>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const speak = useCallback(async (text: string) => {
+    setStatus("speaking");
+    const { audio } = await tts({ data: { text } });
+    const url = `data:audio/mpeg;base64,${audio}`;
+    const a = new Audio(url);
+    audioRef.current = a;
+    a.onended = () => setStatus("idle");
+    a.onerror = () => setStatus("idle");
+    await a.play();
+  }, [tts]);
+
+  const handleTranscript = useCallback(async (text: string) => {
+    setTranscript(text);
+    setStatus("thinking");
+    try {
+      const next: ChatMsg[] = [...historyRef.current, { role: "user", content: text }];
+      const { reply: aiReply } = await chat({ data: { messages: next } });
+      historyRef.current = [...next, { role: "assistant", content: aiReply }].slice(-12);
+      setReply(aiReply);
+      await speak(aiReply);
+    } catch (e: any) {
+      setErrorMsg(e?.message ?? "Error");
+      setStatus("error");
+    }
+  }, [chat, speak]);
+
+  const startListening = useCallback(async () => {
+    setErrorMsg("");
+    setReply("");
+    setTranscript("");
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+
+    const SR: any =
+      typeof window !== "undefined" &&
+      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    if (!SR) {
+      setErrorMsg("Browser tidak mendukung Speech Recognition. Gunakan Chrome/Edge.");
+      setStatus("error");
+      return;
+    }
+
+    try {
+      await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setErrorMsg("Izin mikrofon ditolak.");
+      setStatus("error");
+      return;
+    }
+
+    const rec = new SR();
+    rec.lang = "id-ID";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      const text = e.results[0][0].transcript;
+      handleTranscript(text);
+    };
+    rec.onerror = (e: any) => {
+      setErrorMsg(`Mic error: ${e.error}`);
+      setStatus("error");
+    };
+    rec.onend = () => {
+      setStatus((s) => (s === "listening" ? "idle" : s));
+    };
+
+    recognitionRef.current = rec;
+    setStatus("listening");
+    rec.start();
+  }, [handleTranscript]);
+
+  const handleOrbClick = useCallback(() => {
+    if (status === "listening") {
+      recognitionRef.current?.stop();
+      return;
+    }
+    if (status === "speaking") {
+      audioRef.current?.pause();
+      setStatus("idle");
+      return;
+    }
+    if (status === "thinking") return;
+    startListening();
+  }, [status, startListening]);
+
 
   useEffect(() => {
     const canvas = canvasRef.current;
