@@ -532,3 +532,83 @@
   box-shadow: 0 0 10px #ff6b6b;
   animation: none;
 }
+
+/* Top-left listening indicator (replaces bottom LISTENING text) */
+.ai-listen-indicator {
+  position: absolute;
+  top: 70px;
+  left: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.4em;
+  border-radius: 999px;
+  background: rgba(8, 20, 40, 0.6);
+  backdrop-filter: blur(6px);
+  z-index: 6;
+  animation: fade-in 0.2s ease-out;
+}
+.ai-listen-indicator__dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  animation: blink 1.4s ease-in-out infinite;
+}
+.ai-listen-indicator--live {
+  color: rgba(140, 220, 255, 0.95);
+  border: 1px solid rgba(120, 220, 255, 0.5);
+  box-shadow: 0 0 18px rgba(80, 180, 255, 0.35);
+  text-shadow: 0 0 14px rgba(80, 180, 255, 0.7);
+}
+.ai-listen-indicator--live .ai-listen-indicator__dot {
+  background: #5ad1ff;
+  box-shadow: 0 0 10px #5ad1ff;
+}
+.ai-listen-indicator--muted {
+  color: #ffb8b8;
+  border: 1px solid rgba(255, 120, 120, 0.55);
+  box-shadow: 0 0 16px rgba(255, 80, 80, 0.3);
+}
+.ai-listen-indicator--muted .ai-listen-indicator__dot {
+  background: #ff6b6b;
+  box-shadow: 0 0 10px #ff6b6b;
+  animation: none;
+}
+
+/* Mute toggle button (in bottom HUD while session active) */
+.ai-mute-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.4em;
+  color: rgba(140, 220, 255, 0.95);
+  background: rgba(8, 20, 40, 0.6);
+  border: 1px solid rgba(120, 220, 255, 0.5);
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  text-shadow: 0 0 14px rgba(80, 180, 255, 0.7);
+  box-shadow: 0 0 18px rgba(80, 180, 255, 0.25);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.ai-mute-btn:hover { background: rgba(80, 180, 255, 0.15); }
+.ai-mute-btn:active { transform: scale(0.96); }
+.ai-mute-btn__dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #5ad1ff;
+  box-shadow: 0 0 10px #5ad1ff;
+}
+.ai-mute-btn--on {
+  color: #ffb8b8;
+  border-color: rgba(255, 120, 120, 0.55);
+  text-shadow: 0 0 14px rgba(255, 100, 100, 0.6);
+  box-shadow: 0 0 18px rgba(255, 80, 80, 0.3);
+}
+.ai-mute-btn--on .ai-mute-btn__dot {
+  background: #ff6b6b;
+  box-shadow: 0 0 10px #ff6b6b;
+}
