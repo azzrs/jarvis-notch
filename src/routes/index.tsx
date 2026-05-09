@@ -296,6 +296,17 @@ function Index() {
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
         </button>
+
+        {menuOpen && status === "listening" && (
+          <div className="ai-orb-menu" role="menu">
+            <button type="button" className="ai-orb-menu__item" onClick={pauseConversation}>
+              ⏸  Pause Conversation
+            </button>
+            <button type="button" className="ai-orb-menu__item" onClick={toggleMute}>
+              {muted ? "🔊  Unmute" : "🔇  Mute"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Status / transcript HUD */}
