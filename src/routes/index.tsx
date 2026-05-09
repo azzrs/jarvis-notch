@@ -246,12 +246,31 @@ function Index() {
           </g>
         </svg>
 
-        {/* Core */}
-        <div className="ai-core">
+        {/* Core (clickable) */}
+        <button
+          type="button"
+          onClick={handleOrbClick}
+          aria-label="Activate JARVIS"
+          className={`ai-core ai-core--btn ai-core--${status}`}
+        >
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
+        </button>
+      </div>
+
+      {/* Status / transcript HUD */}
+      <div className="ai-convo">
+        <div className="ai-convo__status">
+          {status === "idle" && "TAP CORE TO SPEAK"}
+          {status === "listening" && "● LISTENING…"}
+          {status === "thinking" && "◌ THINKING…"}
+          {status === "speaking" && "▶ SPEAKING…"}
+          {status === "error" && "✕ ERROR"}
         </div>
+        {transcript && <div className="ai-convo__user">YOU: {transcript}</div>}
+        {reply && <div className="ai-convo__ai">JARVIS: {reply}</div>}
+        {errorMsg && <div className="ai-convo__err">{errorMsg}</div>}
       </div>
 
       <div className="ai-vignette" />
