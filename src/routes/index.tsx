@@ -45,7 +45,7 @@ function Index() {
     try {
       const next: ChatMsg[] = [...historyRef.current, { role: "user", content: text }];
       const { reply: aiReply } = await chat({ data: { messages: next } });
-      historyRef.current = [...next, { role: "assistant", content: aiReply }].slice(-12);
+      historyRef.current = [...next, { role: "assistant" as const, content: aiReply }].slice(-12);
       setReply(aiReply);
       await speak(aiReply);
     } catch (e: any) {
