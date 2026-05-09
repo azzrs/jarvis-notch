@@ -92,6 +92,16 @@ function Index() {
       return;
     }
 
+    // First-time greeting after mic is successfully activated
+    if (!greetedRef.current) {
+      greetedRef.current = true;
+      const greeting = "System online. How can I assist you today, Sir?";
+      setReply(greeting);
+      setStatus("idle");
+      await speak(greeting);
+      return;
+    }
+
     const rec = new SR();
     rec.lang = "id-ID";
     rec.interimResults = false;
@@ -112,7 +122,7 @@ function Index() {
     recognitionRef.current = rec;
     setStatus("listening");
     rec.start();
-  }, [handleTranscript]);
+  }, [handleTranscript, speak]);
 
   const handleOrbClick = useCallback(() => {
     if (status === "listening") {
@@ -125,6 +135,7 @@ function Index() {
       return;
     }
     if (status === "thinking") return;
+    // idle / error → start (or resume) listening
     startListening();
   }, [status, startListening]);
 
@@ -146,15 +157,25 @@ function Index() {
     });
   }, []);
 
-  // Initial greeting (only once)
+  // Close menu on outside click / Escape
   useEffect(() => {
-    if (greetedRef.current) return;
-    greetedRef.current = true;
-    const greeting = "System online. How can I assist you today, Sir?";
-    setReply(greeting);
-    const t = setTimeout(() => { speak(greeting); }, 700);
-    return () => clearTimeout(t);
-  }, [speak]);
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest(".ai-orb-menu") && !target.closest(".ai-core--btn")) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onClick);
+    };
+  }, [menuOpen]);
 
 
   useEffect(() => {
@@ -297,6 +318,13 @@ function Index() {
           <div className="ai-core__hot" />
         </button>
 
+        {/* Indicator badge next to orb */}
+        {(status === "listening" || muted) && (
+          <div className={`ai-orb-badge ${muted ? "ai-orb-badge--muted" : "ai-orb-badge--live"}`}>
+            <span className="ai-orb-badge__dot" />
+            {muted ? "MUTED" : "LISTENING"}
+          </div>
+        )}
         {menuOpen && status === "listening" && (
           <div className="ai-orb-menu" role="menu">
             <button type="button" className="ai-orb-menu__item" onClick={pauseConversation}>
