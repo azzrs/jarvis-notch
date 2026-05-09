@@ -368,34 +368,35 @@ function Index() {
           <div className="ai-core__hot" />
         </button>
 
-        {/* Indicator badge next to orb */}
-        {(status === "listening" || muted) && (
-          <div className={`ai-orb-badge ${muted ? "ai-orb-badge--muted" : "ai-orb-badge--live"}`}>
-            <span className="ai-orb-badge__dot" />
-            {muted ? "MUTED" : "LISTENING"}
-          </div>
-        )}
-        {menuOpen && status === "listening" && (
-          <div className="ai-orb-menu" role="menu">
-            <button type="button" className="ai-orb-menu__item" onClick={pauseConversation}>
-              ⏸  Pause Conversation
-            </button>
-            <button type="button" className="ai-orb-menu__item" onClick={toggleMute}>
-              {muted ? "🔊  Unmute" : "🔇  Mute"}
-            </button>
-          </div>
-        )}
       </div>
+
+      {/* Top-left listening / muted indicator */}
+      {sessionActive && (
+        <div className={`ai-listen-indicator ${muted ? "ai-listen-indicator--muted" : "ai-listen-indicator--live"}`}>
+          <span className="ai-listen-indicator__dot" />
+          {muted ? "MUTED" : "LISTENING…"}
+        </div>
+      )}
 
       {/* Status / transcript HUD */}
       <div className="ai-convo">
-        <div className="ai-convo__status">
-          {status === "idle" && "TAP CORE TO SPEAK"}
-          {status === "listening" && "● LISTENING…"}
-          {status === "thinking" && "◌ THINKING…"}
-          {status === "speaking" && "▶ SPEAKING…"}
-          {status === "error" && "✕ ERROR"}
-        </div>
+        {sessionActive ? (
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={`ai-mute-btn ${muted ? "ai-mute-btn--on" : ""}`}
+          >
+            <span className="ai-mute-btn__dot" />
+            {muted ? "UNMUTE" : "MUTE"}
+          </button>
+        ) : (
+          <div className="ai-convo__status">
+            {status === "thinking" && "◌ THINKING…"}
+            {status === "speaking" && "▶ SPEAKING…"}
+            {status === "error" && "✕ ERROR"}
+            {status === "idle" && "TAP CORE TO SPEAK"}
+          </div>
+        )}
         {transcript && <div className="ai-convo__user">YOU: {transcript}</div>}
         {reply && <div className="ai-convo__ai">JARVIS: {reply}</div>}
         {errorMsg && <div className="ai-convo__err">{errorMsg}</div>}
