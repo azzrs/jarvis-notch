@@ -25,31 +25,111 @@ function Index() {
   const [reply, setReply] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [muted, setMuted] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [sessionActive, setSessionActive] = useState(false);
   const historyRef = useRef<ChatMsg[]>([]);
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const greetedRef = useRef(false);
   const mutedRef = useRef(false);
+  const sessionRef = useRef(false);
+  const silenceTimerRef = useRef<number | null>(null);
+  const QUIET_PROMPT =
+    "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
+
   useEffect(() => { mutedRef.current = muted; }, [muted]);
+  useEffect(() => { sessionRef.current = sessionActive; }, [sessionActive]);
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
+  const stopRecognition = useCallback(() => {
+    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+    recognitionRef.current = null;
+  }, []);
+
+  const beginRecognition = useCallback(() => {
+    if (!sessionRef.current || mutedRef.current) return;
+    const SR: any =
+      typeof window !== "undefined" &&
+      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    if (!SR) return;
+    stopRecognition();
+    const rec = new SR();
+    rec.lang = "id-ID";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      clearSilenceTimer();
+      const text = e.results[0][0].transcript;
+      handleTranscript(text);
+    };
+    rec.onerror = (e: any) => {
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      setErrorMsg(`Mic error: ${e.error}`);
+    };
+    rec.onend = () => {
+      // auto-restart while session is active and not muted
+      if (sessionRef.current && !mutedRef.current) {
+        setTimeout(() => beginRecognition(), 250);
+      }
+    };
+    recognitionRef.current = rec;
+    try { rec.start(); } catch { /* already started */ }
+
+    clearSilenceTimer();
+    silenceTimerRef.current = window.setTimeout(async () => {
+      if (!sessionRef.current || mutedRef.current) return;
+      stopRecognition();
+      setReply(QUIET_PROMPT);
+      await speak(QUIET_PROMPT);
+    }, 30000);
+  }, [clearSilenceTimer, stopRecognition]);
 
   const speak = useCallback(async (text: string) => {
-    if (mutedRef.current) { setStatus("idle"); return; }
+    if (mutedRef.current) {
+      if (sessionRef.current) {
+        setStatus("listening");
+        beginRecognition();
+      } else {
+        setStatus("idle");
+      }
+      return;
+    }
     setStatus("speaking");
     try {
       const { audio } = await tts({ data: { text } });
       const url = `data:audio/mpeg;base64,${audio}`;
       const a = new Audio(url);
       audioRef.current = a;
-      a.onended = () => setStatus("idle");
-      a.onerror = () => setStatus("idle");
+      const resume = () => {
+        if (sessionRef.current && !mutedRef.current) {
+          setStatus("listening");
+          beginRecognition();
+        } else {
+          setStatus("idle");
+        }
+      };
+      a.onended = resume;
+      a.onerror = resume;
       await a.play();
     } catch {
-      setStatus("idle");
+      if (sessionRef.current) {
+        setStatus("listening");
+        beginRecognition();
+      } else {
+        setStatus("idle");
+      }
     }
-  }, [tts]);
+  }, [tts, beginRecognition]);
 
   const handleTranscript = useCallback(async (text: string) => {
+    clearSilenceTimer();
+    stopRecognition();
     setTranscript(text);
     setStatus("thinking");
     try {
@@ -61,14 +141,14 @@ function Index() {
     } catch (e: any) {
       setErrorMsg(e?.message ?? "Error");
       setStatus("error");
+      setSessionActive(false);
     }
-  }, [chat, speak]);
+  }, [chat, speak, clearSilenceTimer, stopRecognition]);
 
-  const startListening = useCallback(async () => {
+  const startSession = useCallback(async () => {
     setErrorMsg("");
     setReply("");
     setTranscript("");
-    setMenuOpen(false);
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -92,90 +172,60 @@ function Index() {
       return;
     }
 
-    // First-time greeting after mic is successfully activated
+    setSessionActive(true);
+    sessionRef.current = true;
+
     if (!greetedRef.current) {
       greetedRef.current = true;
       const greeting = "System online. How can I assist you today, Sir?";
       setReply(greeting);
-      setStatus("idle");
       await speak(greeting);
       return;
     }
 
-    const rec = new SR();
-    rec.lang = "id-ID";
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.continuous = false;
-    rec.onresult = (e: any) => {
-      const text = e.results[0][0].transcript;
-      handleTranscript(text);
-    };
-    rec.onerror = (e: any) => {
-      setErrorMsg(`Mic error: ${e.error}`);
-      setStatus("error");
-    };
-    rec.onend = () => {
-      setStatus((s) => (s === "listening" ? "idle" : s));
-    };
-
-    recognitionRef.current = rec;
     setStatus("listening");
-    rec.start();
-  }, [handleTranscript, speak]);
-
-  const handleOrbClick = useCallback(() => {
-    if (status === "listening") {
-      setMenuOpen((o) => !o);
-      return;
-    }
-    if (status === "speaking") {
-      audioRef.current?.pause();
-      setStatus("idle");
-      return;
-    }
-    if (status === "thinking") return;
-    // idle / error → start (or resume) listening
-    startListening();
-  }, [status, startListening]);
+    beginRecognition();
+  }, [speak, beginRecognition]);
 
   const pauseConversation = useCallback(() => {
-    setMenuOpen(false);
-    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+    setSessionActive(false);
+    sessionRef.current = false;
+    clearSilenceTimer();
+    stopRecognition();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
     setStatus("idle");
-  }, []);
+  }, [clearSilenceTimer, stopRecognition]);
 
   const toggleMute = useCallback(() => {
-    setMenuOpen(false);
     setMuted((m) => {
       const next = !m;
-      if (next && audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
+      mutedRef.current = next;
+      if (next) {
+        clearSilenceTimer();
+        stopRecognition();
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current = null;
+        }
+      } else if (sessionRef.current) {
+        setStatus("listening");
+        beginRecognition();
       }
       return next;
     });
-  }, []);
+  }, [beginRecognition, clearSilenceTimer, stopRecognition]);
 
-  // Close menu on outside click / Escape
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest(".ai-orb-menu") && !target.closest(".ai-core--btn")) {
-        setMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onClick);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onClick);
-    };
-  }, [menuOpen]);
+  const handleOrbClick = useCallback(() => {
+    if (status === "thinking") return;
+    if (sessionRef.current) {
+      pauseConversation();
+      return;
+    }
+    startSession();
+  }, [status, startSession, pauseConversation]);
 
 
   useEffect(() => {
