@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { chatWithGemini, synthesizeSpeech } from "@/lib/ai.functions";
 
 type ChatMsg = { role: "user" | "assistant"; content: string };
-type Status = "idle" | "listening" | "thinking" | "speaking" | "error";
+type Status = "idle" | "listening" | "thinking" | "speaking" | "paused" | "error";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -33,6 +33,7 @@ function Index() {
   const mutedRef = useRef(false);
   const sessionRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
+  const listeningRef = useRef(false);
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
 
@@ -47,6 +48,7 @@ function Index() {
   }, []);
 
   const stopRecognition = useCallback(() => {
+    listeningRef.current = false;
     try { recognitionRef.current?.stop(); } catch { /* noop */ }
     recognitionRef.current = null;
   }, []);
@@ -57,7 +59,10 @@ function Index() {
       typeof window !== "undefined" &&
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SR) return;
-    stopRecognition();
+    // Tear down any existing instance silently
+    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+    recognitionRef.current = null;
+
     const rec = new SR();
     rec.lang = "id-ID";
     rec.interimResults = false;
@@ -65,6 +70,7 @@ function Index() {
     rec.continuous = false;
     rec.onresult = (e: any) => {
       clearSilenceTimer();
+      listeningRef.current = false;
       const text = e.results[0][0].transcript;
       handleTranscript(text);
     };
@@ -73,11 +79,17 @@ function Index() {
       setErrorMsg(`Mic error: ${e.error}`);
     };
     rec.onend = () => {
-      // auto-restart while session is active and not muted
-      if (sessionRef.current && !mutedRef.current) {
-        setTimeout(() => beginRecognition(), 250);
+      // Only auto-restart if we are still in active listening mode
+      // (not thinking, speaking, paused, or muted)
+      if (listeningRef.current && sessionRef.current && !mutedRef.current) {
+        setTimeout(() => {
+          if (listeningRef.current && sessionRef.current && !mutedRef.current) {
+            beginRecognition();
+          }
+        }, 250);
       }
     };
+    listeningRef.current = true;
     recognitionRef.current = rec;
     try { rec.start(); } catch { /* already started */ }
 
@@ -196,7 +208,7 @@ function Index() {
       audioRef.current.pause();
       audioRef.current = null;
     }
-    setStatus("idle");
+    setStatus("paused");
   }, [clearSilenceTimer, stopRecognition]);
 
   const toggleMute = useCallback(() => {
@@ -370,11 +382,19 @@ function Index() {
 
       </div>
 
-      {/* Top-left listening / muted indicator */}
-      {sessionActive && (
-        <div className={`ai-listen-indicator ${muted ? "ai-listen-indicator--muted" : "ai-listen-indicator--live"}`}>
+      {/* Top-left listening / muted / paused indicator */}
+      {(sessionActive || status === "paused") && (
+        <div
+          className={`ai-listen-indicator ${
+            status === "paused"
+              ? "ai-listen-indicator--paused"
+              : muted
+              ? "ai-listen-indicator--muted"
+              : "ai-listen-indicator--live"
+          }`}
+        >
           <span className="ai-listen-indicator__dot" />
-          {muted ? "MUTED" : "LISTENING…"}
+          {status === "paused" ? "PAUSED" : muted ? "MUTED" : "LISTENING…"}
         </div>
       )}
 
@@ -394,8 +414,10 @@ function Index() {
             {status === "thinking" && "◌ THINKING…"}
             {status === "speaking" && "▶ SPEAKING…"}
             {status === "error" && "✕ ERROR"}
+            {status === "paused" && "⏸ PAUSED — TAP CORE TO RESUME"}
             {status === "idle" && "TAP CORE TO SPEAK"}
           </div>
+        
         )}
         {transcript && <div className="ai-convo__user">YOU: {transcript}</div>}
         {reply && <div className="ai-convo__ai">JARVIS: {reply}</div>}
