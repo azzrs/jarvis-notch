@@ -33,6 +33,7 @@ function Index() {
   const mutedRef = useRef(false);
   const sessionRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
+  const listeningRef = useRef(false);
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
 
@@ -47,6 +48,7 @@ function Index() {
   }, []);
 
   const stopRecognition = useCallback(() => {
+    listeningRef.current = false;
     try { recognitionRef.current?.stop(); } catch { /* noop */ }
     recognitionRef.current = null;
   }, []);
@@ -57,7 +59,10 @@ function Index() {
       typeof window !== "undefined" &&
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SR) return;
-    stopRecognition();
+    // Tear down any existing instance silently
+    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+    recognitionRef.current = null;
+
     const rec = new SR();
     rec.lang = "id-ID";
     rec.interimResults = false;
@@ -65,6 +70,7 @@ function Index() {
     rec.continuous = false;
     rec.onresult = (e: any) => {
       clearSilenceTimer();
+      listeningRef.current = false;
       const text = e.results[0][0].transcript;
       handleTranscript(text);
     };
@@ -73,11 +79,17 @@ function Index() {
       setErrorMsg(`Mic error: ${e.error}`);
     };
     rec.onend = () => {
-      // auto-restart while session is active and not muted
-      if (sessionRef.current && !mutedRef.current) {
-        setTimeout(() => beginRecognition(), 250);
+      // Only auto-restart if we are still in active listening mode
+      // (not thinking, speaking, paused, or muted)
+      if (listeningRef.current && sessionRef.current && !mutedRef.current) {
+        setTimeout(() => {
+          if (listeningRef.current && sessionRef.current && !mutedRef.current) {
+            beginRecognition();
+          }
+        }, 250);
       }
     };
+    listeningRef.current = true;
     recognitionRef.current = rec;
     try { rec.start(); } catch { /* already started */ }
 
