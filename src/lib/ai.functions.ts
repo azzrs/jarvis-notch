@@ -13,37 +13,40 @@ const chatSchema = z.object({
 export const chatWithGemini = createServerFn({ method: "POST" })
   .inputValidator((input) => chatSchema.parse(input))
   .handler(async ({ data }) => {
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("LOVABLE_API_KEY not configured");
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
 
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const systemInstruction =
+      "You are JARVIS, a sleek, concise high-tech AI assistant. Reply briefly (1-3 sentences) in the same language the user speaks.";
+
+    const contents = data.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+
+    const model = "gemini-2.0-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    const res = await fetch(url, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are JARVIS, a sleek, concise high-tech AI assistant. Reply briefly (1-3 sentences) in the same language the user speaks.",
-          },
-          ...data.messages,
-        ],
+        contents,
+        systemInstruction: { parts: [{ text: systemInstruction }] },
       }),
     });
 
     if (!res.ok) {
-      if (res.status === 429) throw new Error("Rate limit exceeded. Please wait.");
-      if (res.status === 402) throw new Error("AI credits exhausted. Add funds in Settings → Workspace → Usage.");
       const t = await res.text();
+      if (res.status === 429) throw new Error("Gemini rate limit exceeded. Please wait.");
       throw new Error(`Gemini error ${res.status}: ${t}`);
     }
 
     const json = await res.json();
-    const reply = json?.choices?.[0]?.message?.content ?? "";
+    const reply =
+      json?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
     return { reply };
   });
 
