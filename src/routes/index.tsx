@@ -318,6 +318,13 @@ function Index() {
           <div className="ai-core__hot" />
         </button>
 
+        {/* Indicator badge next to orb */}
+        {(status === "listening" || muted) && (
+          <div className={`ai-orb-badge ${muted ? "ai-orb-badge--muted" : "ai-orb-badge--live"}`}>
+            <span className="ai-orb-badge__dot" />
+            {muted ? "MUTED" : "LISTENING"}
+          </div>
+        )}
         {menuOpen && status === "listening" && (
           <div className="ai-orb-menu" role="menu">
             <button type="button" className="ai-orb-menu__item" onClick={pauseConversation}>
