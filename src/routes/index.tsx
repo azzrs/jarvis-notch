@@ -24,19 +24,29 @@ function Index() {
   const [transcript, setTranscript] = useState("");
   const [reply, setReply] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const historyRef = useRef<ChatMsg[]>([]);
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const greetedRef = useRef(false);
+  const mutedRef = useRef(false);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
 
   const speak = useCallback(async (text: string) => {
+    if (mutedRef.current) { setStatus("idle"); return; }
     setStatus("speaking");
-    const { audio } = await tts({ data: { text } });
-    const url = `data:audio/mpeg;base64,${audio}`;
-    const a = new Audio(url);
-    audioRef.current = a;
-    a.onended = () => setStatus("idle");
-    a.onerror = () => setStatus("idle");
-    await a.play();
+    try {
+      const { audio } = await tts({ data: { text } });
+      const url = `data:audio/mpeg;base64,${audio}`;
+      const a = new Audio(url);
+      audioRef.current = a;
+      a.onended = () => setStatus("idle");
+      a.onerror = () => setStatus("idle");
+      await a.play();
+    } catch {
+      setStatus("idle");
+    }
   }, [tts]);
 
   const handleTranscript = useCallback(async (text: string) => {
@@ -58,6 +68,7 @@ function Index() {
     setErrorMsg("");
     setReply("");
     setTranscript("");
+    setMenuOpen(false);
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -105,7 +116,7 @@ function Index() {
 
   const handleOrbClick = useCallback(() => {
     if (status === "listening") {
-      recognitionRef.current?.stop();
+      setMenuOpen((o) => !o);
       return;
     }
     if (status === "speaking") {
@@ -116,6 +127,34 @@ function Index() {
     if (status === "thinking") return;
     startListening();
   }, [status, startListening]);
+
+  const pauseConversation = useCallback(() => {
+    setMenuOpen(false);
+    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+    setStatus("idle");
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMenuOpen(false);
+    setMuted((m) => {
+      const next = !m;
+      if (next && audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      return next;
+    });
+  }, []);
+
+  // Initial greeting (only once)
+  useEffect(() => {
+    if (greetedRef.current) return;
+    greetedRef.current = true;
+    const greeting = "System online. How can I assist you today, Sir?";
+    setReply(greeting);
+    const t = setTimeout(() => { speak(greeting); }, 700);
+    return () => clearTimeout(t);
+  }, [speak]);
 
 
   useEffect(() => {
@@ -257,6 +296,17 @@ function Index() {
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
         </button>
+
+        {menuOpen && status === "listening" && (
+          <div className="ai-orb-menu" role="menu">
+            <button type="button" className="ai-orb-menu__item" onClick={pauseConversation}>
+              ⏸  Pause Conversation
+            </button>
+            <button type="button" className="ai-orb-menu__item" onClick={toggleMute}>
+              {muted ? "🔊  Unmute" : "🔇  Mute"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Status / transcript HUD */}
