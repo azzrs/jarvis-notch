@@ -26,22 +26,37 @@ export const chatWithGemini = createServerFn({ method: "POST" })
         parts: [{ text: m.content }],
       }));
 
-    const model = "gemini-2.0-flash";
+    const model = "gemini-2.5-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents,
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-      }),
+    const body = JSON.stringify({
+      contents,
+      systemInstruction: { parts: [{ text: systemInstruction }] },
     });
 
-    if (!res.ok) {
-      const t = await res.text();
-      if (res.status === 429) throw new Error("Gemini rate limit exceeded. Please wait.");
-      throw new Error(`Gemini error ${res.status}: ${t}`);
+    const MAX_RETRIES = 4;
+    let res: Response | null = null;
+    let lastErr = "";
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      if (res.ok) break;
+      lastErr = await res.text();
+      if (res.status === 429 || res.status >= 500) {
+        const delay = Math.min(8000, 2 ** attempt * 600);
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
+      throw new Error(`Gemini error ${res.status}: ${lastErr}`);
+    }
+
+    if (!res || !res.ok) {
+      throw new Error(
+        "Gemini sedang sibuk (rate limit). Coba lagi beberapa detik lagi atau aktifkan billing di Google AI Studio."
+      );
     }
 
     const json = await res.json();
