@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { chatWithGemini, synthesizeSpeech } from "@/lib/ai.functions";
 
 type ChatMsg = { role: "user" | "assistant"; content: string };
-type Status = "idle" | "listening" | "thinking" | "speaking" | "error";
+type Status = "idle" | "listening" | "thinking" | "speaking" | "paused" | "error";
 
 export const Route = createFileRoute("/")({
   component: Index,
