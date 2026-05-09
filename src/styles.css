@@ -402,16 +402,16 @@
   outline: none;
   transition: transform 0.12s ease, filter 0.3s ease;
 }
-.ai-core--btn:active { transform: scale(0.94); }
-.ai-core--btn.ai-core--pressed { transform: scale(0.94); }
+.ai-core--btn:active { transform: translate(-50%, -50%) scale(0.92); animation: none; }
+.ai-core--btn.ai-core--pressed { transform: translate(-50%, -50%) scale(0.92); animation: none; }
 .ai-core--listening { filter: brightness(1.1); }
-.ai-core--thinking  { filter: hue-rotate(40deg) saturate(1.3); animation: coreSpin 1.2s linear infinite; }
+.ai-core--thinking  { filter: hue-rotate(40deg) saturate(1.3); }
 .ai-core--speaking  { animation: coreTalk 0.55s ease-in-out infinite; }
 .ai-core--error     { filter: hue-rotate(-150deg) saturate(2.4) brightness(1.05); }
 
 @keyframes coreTalk {
-  0%, 100% { transform: scale(1); }
-  50%      { transform: scale(1.09); }
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50%      { transform: translate(-50%, -50%) scale(1.09); }
 }
 @keyframes coreSpin {
   to { transform: rotate(360deg); }
