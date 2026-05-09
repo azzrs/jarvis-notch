@@ -382,11 +382,19 @@ function Index() {
 
       </div>
 
-      {/* Top-left listening / muted indicator */}
-      {sessionActive && (
-        <div className={`ai-listen-indicator ${muted ? "ai-listen-indicator--muted" : "ai-listen-indicator--live"}`}>
+      {/* Top-left listening / muted / paused indicator */}
+      {(sessionActive || status === "paused") && (
+        <div
+          className={`ai-listen-indicator ${
+            status === "paused"
+              ? "ai-listen-indicator--paused"
+              : muted
+              ? "ai-listen-indicator--muted"
+              : "ai-listen-indicator--live"
+          }`}
+        >
           <span className="ai-listen-indicator__dot" />
-          {muted ? "MUTED" : "LISTENING…"}
+          {status === "paused" ? "PAUSED" : muted ? "MUTED" : "LISTENING…"}
         </div>
       )}
 
@@ -406,8 +414,10 @@ function Index() {
             {status === "thinking" && "◌ THINKING…"}
             {status === "speaking" && "▶ SPEAKING…"}
             {status === "error" && "✕ ERROR"}
+            {status === "paused" && "⏸ PAUSED — TAP CORE TO RESUME"}
             {status === "idle" && "TAP CORE TO SPEAK"}
           </div>
+        
         )}
         {transcript && <div className="ai-convo__user">YOU: {transcript}</div>}
         {reply && <div className="ai-convo__ai">JARVIS: {reply}</div>}
