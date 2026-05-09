@@ -10,11 +10,37 @@ const chatSchema = z.object({
   ).min(1).max(20),
 });
 
+// In-memory circuit breaker per API key (resets on server restart)
+type KeyState = {
+  errorCount: number;
+  cooldownUntil: number | null;
+};
+const apiKeyStates = new Map<string, KeyState>();
+const MAX_ERRORS_BEFORE_COOLDOWN = 3;
+const COOLDOWN_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+
+function getState(key: string): KeyState {
+  let s = apiKeyStates.get(key);
+  if (!s) {
+    s = { errorCount: 0, cooldownUntil: null };
+    apiKeyStates.set(key, s);
+  }
+  return s;
+}
+
 export const chatWithGemini = createServerFn({ method: "POST" })
   .inputValidator((input) => chatSchema.parse(input))
   .handler(async ({ data }) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
+
+    const state = getState(apiKey);
+    if (state.cooldownUntil && state.cooldownUntil > Date.now()) {
+      const secs = Math.ceil((state.cooldownUntil - Date.now()) / 1000);
+      throw new Error(
+        `Gemini sedang dalam cooldown karena rate limit. Coba lagi dalam ${secs} detik.`
+      );
+    }
 
     const systemInstruction =
       "You are JARVIS, a sleek, concise high-tech AI assistant. Reply briefly (1-3 sentences) in the same language the user speaks.";
@@ -29,35 +55,36 @@ export const chatWithGemini = createServerFn({ method: "POST" })
     const model = "gemini-2.5-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
-    const body = JSON.stringify({
-      contents,
-      systemInstruction: { parts: [{ text: systemInstruction }] },
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents,
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+      }),
     });
 
-    const MAX_RETRIES = 4;
-    let res: Response | null = null;
-    let lastErr = "";
-    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-      });
-      if (res.ok) break;
-      lastErr = await res.text();
-      if (res.status === 429 || res.status >= 500) {
-        const delay = Math.min(8000, 2 ** attempt * 600);
-        await new Promise((r) => setTimeout(r, delay));
-        continue;
+    if (!res.ok) {
+      const t = await res.text();
+      if (res.status === 429) {
+        state.errorCount++;
+        if (state.errorCount >= MAX_ERRORS_BEFORE_COOLDOWN) {
+          state.cooldownUntil = Date.now() + COOLDOWN_DURATION_MS;
+          state.errorCount = 0;
+          throw new Error(
+            "Gemini rate limit terlalu sering. Cooldown 5 menit diaktifkan."
+          );
+        }
+        throw new Error(
+          `Gemini rate limit (percobaan ${state.errorCount}/${MAX_ERRORS_BEFORE_COOLDOWN}). Tunggu sebentar.`
+        );
       }
-      throw new Error(`Gemini error ${res.status}: ${lastErr}`);
+      throw new Error(`Gemini error ${res.status}: ${t}`);
     }
 
-    if (!res || !res.ok) {
-      throw new Error(
-        "Gemini sedang sibuk (rate limit). Coba lagi beberapa detik lagi atau aktifkan billing di Google AI Studio."
-      );
-    }
+    // Success → reset
+    state.errorCount = 0;
+    state.cooldownUntil = null;
 
     const json = await res.json();
     const reply =
