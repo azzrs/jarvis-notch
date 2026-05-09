@@ -392,3 +392,63 @@
   99%           { opacity: 0.75; }
 }
 
+
+/* Clickable orb button */
+.ai-core--btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.2s ease, filter 0.3s ease;
+}
+.ai-core--btn:hover { transform: scale(1.04); }
+.ai-core--btn:active { transform: scale(0.97); }
+.ai-core--listening { filter: hue-rotate(120deg) saturate(1.4) brightness(1.2); animation: corePulse 0.8s ease-in-out infinite; }
+.ai-core--thinking  { filter: hue-rotate(40deg) saturate(1.3); animation: coreSpin 1.2s linear infinite; }
+.ai-core--speaking  { filter: brightness(1.3) saturate(1.3); animation: corePulse 0.5s ease-in-out infinite; }
+.ai-core--error     { filter: hue-rotate(-110deg) saturate(2); }
+
+@keyframes corePulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.08); }
+}
+@keyframes coreSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Conversation HUD */
+.ai-convo {
+  position: absolute;
+  left: 50%;
+  bottom: 6vh;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-family: "JetBrains Mono", monospace;
+  color: rgba(180, 225, 255, 0.9);
+  text-align: center;
+  max-width: min(720px, 90vw);
+  pointer-events: none;
+  z-index: 5;
+}
+.ai-convo__status {
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.4em;
+  color: rgba(140, 220, 255, 0.95);
+  text-shadow: 0 0 14px rgba(80, 180, 255, 0.7);
+}
+.ai-convo__user, .ai-convo__ai {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  padding: 8px 14px;
+  border: 1px solid rgba(120, 200, 255, 0.25);
+  background: rgba(10, 25, 45, 0.5);
+  border-radius: 4px;
+  backdrop-filter: blur(6px);
+}
+.ai-convo__ai { color: rgba(200, 235, 255, 1); border-color: rgba(160, 220, 255, 0.4); }
+.ai-convo__err { color: #ff7b7b; font-size: 0.78rem; }

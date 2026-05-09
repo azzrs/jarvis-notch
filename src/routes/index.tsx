@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { chatWithGemini, synthesizeSpeech } from "@/lib/ai.functions";
+
+type ChatMsg = { role: "user" | "assistant"; content: string };
+type Status = "idle" | "listening" | "thinking" | "speaking" | "error";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -13,6 +18,105 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const chat = useServerFn(chatWithGemini);
+  const tts = useServerFn(synthesizeSpeech);
+  const [status, setStatus] = useState<Status>("idle");
+  const [transcript, setTranscript] = useState("");
+  const [reply, setReply] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const historyRef = useRef<ChatMsg[]>([]);
+  const recognitionRef = useRef<any>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const speak = useCallback(async (text: string) => {
+    setStatus("speaking");
+    const { audio } = await tts({ data: { text } });
+    const url = `data:audio/mpeg;base64,${audio}`;
+    const a = new Audio(url);
+    audioRef.current = a;
+    a.onended = () => setStatus("idle");
+    a.onerror = () => setStatus("idle");
+    await a.play();
+  }, [tts]);
+
+  const handleTranscript = useCallback(async (text: string) => {
+    setTranscript(text);
+    setStatus("thinking");
+    try {
+      const next: ChatMsg[] = [...historyRef.current, { role: "user", content: text }];
+      const { reply: aiReply } = await chat({ data: { messages: next } });
+      historyRef.current = [...next, { role: "assistant" as const, content: aiReply }].slice(-12);
+      setReply(aiReply);
+      await speak(aiReply);
+    } catch (e: any) {
+      setErrorMsg(e?.message ?? "Error");
+      setStatus("error");
+    }
+  }, [chat, speak]);
+
+  const startListening = useCallback(async () => {
+    setErrorMsg("");
+    setReply("");
+    setTranscript("");
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+
+    const SR: any =
+      typeof window !== "undefined" &&
+      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    if (!SR) {
+      setErrorMsg("Browser tidak mendukung Speech Recognition. Gunakan Chrome/Edge.");
+      setStatus("error");
+      return;
+    }
+
+    try {
+      await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setErrorMsg("Izin mikrofon ditolak.");
+      setStatus("error");
+      return;
+    }
+
+    const rec = new SR();
+    rec.lang = "id-ID";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      const text = e.results[0][0].transcript;
+      handleTranscript(text);
+    };
+    rec.onerror = (e: any) => {
+      setErrorMsg(`Mic error: ${e.error}`);
+      setStatus("error");
+    };
+    rec.onend = () => {
+      setStatus((s) => (s === "listening" ? "idle" : s));
+    };
+
+    recognitionRef.current = rec;
+    setStatus("listening");
+    rec.start();
+  }, [handleTranscript]);
+
+  const handleOrbClick = useCallback(() => {
+    if (status === "listening") {
+      recognitionRef.current?.stop();
+      return;
+    }
+    if (status === "speaking") {
+      audioRef.current?.pause();
+      setStatus("idle");
+      return;
+    }
+    if (status === "thinking") return;
+    startListening();
+  }, [status, startListening]);
+
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -142,12 +246,31 @@ function Index() {
           </g>
         </svg>
 
-        {/* Core */}
-        <div className="ai-core">
+        {/* Core (clickable) */}
+        <button
+          type="button"
+          onClick={handleOrbClick}
+          aria-label="Activate JARVIS"
+          className={`ai-core ai-core--btn ai-core--${status}`}
+        >
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
+        </button>
+      </div>
+
+      {/* Status / transcript HUD */}
+      <div className="ai-convo">
+        <div className="ai-convo__status">
+          {status === "idle" && "TAP CORE TO SPEAK"}
+          {status === "listening" && "● LISTENING…"}
+          {status === "thinking" && "◌ THINKING…"}
+          {status === "speaking" && "▶ SPEAKING…"}
+          {status === "error" && "✕ ERROR"}
         </div>
+        {transcript && <div className="ai-convo__user">YOU: {transcript}</div>}
+        {reply && <div className="ai-convo__ai">JARVIS: {reply}</div>}
+        {errorMsg && <div className="ai-convo__err">{errorMsg}</div>}
       </div>
 
       <div className="ai-vignette" />
