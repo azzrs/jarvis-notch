@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { chatWithGemini, synthesizeSpeech } from "@/lib/ai.functions";
+
+type ChatMsg = { role: "user" | "assistant"; content: string };
+type Status = "idle" | "listening" | "thinking" | "speaking" | "error";
 
 export const Route = createFileRoute("/")({
   component: Index,
