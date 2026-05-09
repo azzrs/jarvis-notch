@@ -488,3 +488,47 @@
   background: rgba(80, 180, 255, 0.15);
   border-color: rgba(160, 220, 255, 0.6);
 }
+
+/* Orb status badge */
+.ai-orb-badge {
+  position: absolute;
+  top: calc(50% - 130px);
+  left: calc(50% + 120px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.25em;
+  border-radius: 999px;
+  background: rgba(8, 20, 40, 0.75);
+  backdrop-filter: blur(6px);
+  z-index: 4;
+  animation: fade-in 0.2s ease-out;
+}
+.ai-orb-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: blink 1.4s ease-in-out infinite;
+}
+.ai-orb-badge--live {
+  color: #b8e6ff;
+  border: 1px solid rgba(120, 220, 255, 0.55);
+  box-shadow: 0 0 16px rgba(80, 180, 255, 0.35);
+}
+.ai-orb-badge--live .ai-orb-badge__dot {
+  background: #5ad1ff;
+  box-shadow: 0 0 10px #5ad1ff;
+}
+.ai-orb-badge--muted {
+  color: #ffb8b8;
+  border: 1px solid rgba(255, 120, 120, 0.55);
+  box-shadow: 0 0 16px rgba(255, 80, 80, 0.3);
+}
+.ai-orb-badge--muted .ai-orb-badge__dot {
+  background: #ff6b6b;
+  box-shadow: 0 0 10px #ff6b6b;
+  animation: none;
+}
