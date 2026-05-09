@@ -208,7 +208,7 @@ function Index() {
       audioRef.current.pause();
       audioRef.current = null;
     }
-    setStatus("idle");
+    setStatus("paused");
   }, [clearSilenceTimer, stopRecognition]);
 
   const toggleMute = useCallback(() => {
