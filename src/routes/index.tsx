@@ -240,6 +240,22 @@ function Index() {
     setStatus("paused");
   }, [clearSilenceTimer, stopRecognition]);
 
+  const endSession = useCallback(() => {
+    setSessionActive(false);
+    sessionRef.current = false;
+    listeningRef.current = false;
+    greetedRef.current = false;
+    clearSilenceTimer();
+    stopRecognition();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setMuted(false);
+    mutedRef.current = false;
+    setStatus("idle");
+  }, [clearSilenceTimer, stopRecognition]);
+
   const toggleMute = useCallback(() => {
     setMuted((m) => {
       const next = !m;
@@ -416,11 +432,6 @@ function Index() {
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
-          {status === "paused" && (
-            <div className="ai-core__paused-overlay" aria-hidden>
-              <span className="ai-core__paused-icon">⏸</span>
-            </div>
-          )}
         </button>
 
       </div>
@@ -453,7 +464,7 @@ function Index() {
         </div>
       )}
 
-      {/* Bottom HUD: only mute toggle when active, status hint otherwise */}
+      {/* Bottom HUD: mute toggle when active, end-session when paused, status hint otherwise */}
       <div className="ai-convo">
         {sessionActive ? (
           <button
@@ -463,6 +474,15 @@ function Index() {
           >
             <span className="ai-mute-btn__dot" />
             {muted ? "UNMUTE" : "MUTE"}
+          </button>
+        ) : status === "paused" ? (
+          <button
+            type="button"
+            onClick={endSession}
+            className="ai-end-btn"
+          >
+            <span className="ai-end-btn__dot" />
+            END SESSION
           </button>
         ) : (
           <div className="ai-convo__status">

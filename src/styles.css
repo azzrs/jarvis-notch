@@ -392,7 +392,31 @@
   99%           { opacity: 0.75; }
 }
 
-
+.ai-end-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.4em;
+  color: #ffb8b8;
+  background: rgba(40, 8, 12, 0.6);
+  border: 1px solid rgba(255, 120, 120, 0.55);
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  text-shadow: 0 0 14px rgba(255, 100, 100, 0.6);
+  box-shadow: 0 0 18px rgba(255, 80, 80, 0.3);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.ai-end-btn:hover { background: rgba(255, 80, 80, 0.18); }
+.ai-end-btn:active { transform: scale(0.96); }
+.ai-end-btn__dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #ff6b6b;
+  box-shadow: 0 0 10px #ff6b6b;
+}
 /* Clickable orb button */
 .ai-core--btn {
   background: transparent;
