@@ -416,11 +416,6 @@ function Index() {
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
-          {status === "paused" && (
-            <div className="ai-core__paused-overlay" aria-hidden>
-              <span className="ai-core__paused-icon">⏸</span>
-            </div>
-          )}
         </button>
 
       </div>
