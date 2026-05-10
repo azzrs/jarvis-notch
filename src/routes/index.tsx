@@ -21,11 +21,12 @@ function Index() {
   const chat = useServerFn(chatWithGemini);
   const tts = useServerFn(synthesizeSpeech);
   const [status, setStatus] = useState<Status>("idle");
-  const [transcript, setTranscript] = useState("");
-  const [reply, setReply] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [muted, setMuted] = useState(false);
   const [sessionActive, setSessionActive] = useState(false);
+  const [history, setHistory] = useState<ChatMsg[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const historyRef = useRef<ChatMsg[]>([]);
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -34,11 +35,18 @@ function Index() {
   const sessionRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
   const listeningRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
 
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { sessionRef.current = sessionActive; }, [sessionActive]);
+  useEffect(() => {
+    if (chatOpen && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chatOpen, history]);
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current !== null) {
@@ -49,8 +57,14 @@ function Index() {
 
   const stopRecognition = useCallback(() => {
     listeningRef.current = false;
+    try { recognitionRef.current?.abort?.(); } catch { /* noop */ }
     try { recognitionRef.current?.stop(); } catch { /* noop */ }
     recognitionRef.current = null;
+  }, []);
+
+  const pushHistory = useCallback((msg: ChatMsg) => {
+    historyRef.current = [...historyRef.current, msg].slice(-30);
+    setHistory(historyRef.current);
   }, []);
 
   const beginRecognition = useCallback(() => {
@@ -60,6 +74,7 @@ function Index() {
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SR) return;
     // Tear down any existing instance silently
+    try { recognitionRef.current?.abort?.(); } catch { /* noop */ }
     try { recognitionRef.current?.stop(); } catch { /* noop */ }
     recognitionRef.current = null;
 
@@ -80,13 +95,12 @@ function Index() {
     };
     rec.onend = () => {
       // Only auto-restart if we are still in active listening mode
-      // (not thinking, speaking, paused, or muted)
       if (listeningRef.current && sessionRef.current && !mutedRef.current) {
         setTimeout(() => {
           if (listeningRef.current && sessionRef.current && !mutedRef.current) {
             beginRecognition();
           }
-        }, 250);
+        }, 300);
       }
     };
     listeningRef.current = true;
@@ -97,16 +111,34 @@ function Index() {
     silenceTimerRef.current = window.setTimeout(async () => {
       if (!sessionRef.current || mutedRef.current) return;
       stopRecognition();
-      setReply(QUIET_PROMPT);
+      pushHistory({ role: "assistant", content: QUIET_PROMPT });
       await speak(QUIET_PROMPT);
     }, 30000);
-  }, [clearSilenceTimer, stopRecognition]);
+  }, [clearSilenceTimer, stopRecognition, pushHistory]);
+
+  const resumeListening = useCallback(() => {
+    if (!sessionRef.current || mutedRef.current) {
+      setStatus(sessionRef.current ? "listening" : "idle");
+      return;
+    }
+    setStatus("listening");
+    // Small delay to let mic resources settle after audio playback
+    setTimeout(() => {
+      if (sessionRef.current && !mutedRef.current) {
+        listeningRef.current = true;
+        beginRecognition();
+      }
+    }, 250);
+  }, [beginRecognition]);
 
   const speak = useCallback(async (text: string) => {
+    // Ensure recognition is fully torn down before speaking
+    listeningRef.current = false;
+    stopRecognition();
+
     if (mutedRef.current) {
       if (sessionRef.current) {
-        setStatus("listening");
-        beginRecognition();
+        resumeListening();
       } else {
         setStatus("idle");
       }
@@ -119,9 +151,9 @@ function Index() {
       const a = new Audio(url);
       audioRef.current = a;
       const resume = () => {
-        if (sessionRef.current && !mutedRef.current) {
-          setStatus("listening");
-          beginRecognition();
+        audioRef.current = null;
+        if (sessionRef.current) {
+          resumeListening();
         } else {
           setStatus("idle");
         }
@@ -131,36 +163,32 @@ function Index() {
       await a.play();
     } catch {
       if (sessionRef.current) {
-        setStatus("listening");
-        beginRecognition();
+        resumeListening();
       } else {
         setStatus("idle");
       }
     }
-  }, [tts, beginRecognition]);
+  }, [tts, resumeListening, stopRecognition]);
 
   const handleTranscript = useCallback(async (text: string) => {
     clearSilenceTimer();
+    listeningRef.current = false;
     stopRecognition();
-    setTranscript(text);
+    pushHistory({ role: "user", content: text });
     setStatus("thinking");
     try {
-      const next: ChatMsg[] = [...historyRef.current, { role: "user", content: text }];
-      const { reply: aiReply } = await chat({ data: { messages: next } });
-      historyRef.current = [...next, { role: "assistant" as const, content: aiReply }].slice(-12);
-      setReply(aiReply);
+      const { reply: aiReply } = await chat({ data: { messages: historyRef.current } });
+      pushHistory({ role: "assistant", content: aiReply });
       await speak(aiReply);
     } catch (e: any) {
       setErrorMsg(e?.message ?? "Error");
       setStatus("error");
       setSessionActive(false);
     }
-  }, [chat, speak, clearSilenceTimer, stopRecognition]);
+  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory]);
 
   const startSession = useCallback(async () => {
     setErrorMsg("");
-    setReply("");
-    setTranscript("");
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -186,22 +214,23 @@ function Index() {
 
     setSessionActive(true);
     sessionRef.current = true;
+    listeningRef.current = false;
 
     if (!greetedRef.current) {
       greetedRef.current = true;
       const greeting = "System online. How can I assist you today, Sir?";
-      setReply(greeting);
+      pushHistory({ role: "assistant", content: greeting });
       await speak(greeting);
       return;
     }
 
-    setStatus("listening");
-    beginRecognition();
-  }, [speak, beginRecognition]);
+    resumeListening();
+  }, [speak, resumeListening, pushHistory]);
 
   const pauseConversation = useCallback(() => {
     setSessionActive(false);
     sessionRef.current = false;
+    listeningRef.current = false;
     clearSilenceTimer();
     stopRecognition();
     if (audioRef.current) {
@@ -217,18 +246,18 @@ function Index() {
       mutedRef.current = next;
       if (next) {
         clearSilenceTimer();
+        listeningRef.current = false;
         stopRecognition();
         if (audioRef.current) {
           audioRef.current.pause();
           audioRef.current = null;
         }
       } else if (sessionRef.current) {
-        setStatus("listening");
-        beginRecognition();
+        resumeListening();
       }
       return next;
     });
-  }, [beginRecognition, clearSilenceTimer, stopRecognition]);
+  }, [resumeListening, clearSilenceTimer, stopRecognition]);
 
   const handleOrbClick = useCallback(() => {
     if (status === "thinking") return;
@@ -236,9 +265,15 @@ function Index() {
       pauseConversation();
       return;
     }
+    // From idle, paused, or error → start/resume session
     startSession();
   }, [status, startSession, pauseConversation]);
 
+  const handleFilePick = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length) setAttachedFiles((prev) => [...prev, ...files]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -295,6 +330,9 @@ function Index() {
       window.removeEventListener("resize", resize);
     };
   }, []);
+
+  const lastUser = [...history].reverse().find((m) => m.role === "user");
+  const lastAssistant = [...history].reverse().find((m) => m.role === "assistant");
 
   return (
     <main className="ai-stage">
@@ -378,6 +416,11 @@ function Index() {
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
+          {status === "paused" && (
+            <div className="ai-core__paused-overlay" aria-hidden>
+              <span className="ai-core__paused-icon">⏸</span>
+            </div>
+          )}
         </button>
 
       </div>
@@ -390,15 +433,27 @@ function Index() {
               ? "ai-listen-indicator--paused"
               : muted
               ? "ai-listen-indicator--muted"
+              : status === "thinking"
+              ? "ai-listen-indicator--thinking"
+              : status === "speaking"
+              ? "ai-listen-indicator--speaking"
               : "ai-listen-indicator--live"
           }`}
         >
           <span className="ai-listen-indicator__dot" />
-          {status === "paused" ? "PAUSED" : muted ? "MUTED" : "LISTENING…"}
+          {status === "paused"
+            ? "PAUSED"
+            : muted
+            ? "MUTED"
+            : status === "thinking"
+            ? "THINKING…"
+            : status === "speaking"
+            ? "SPEAKING…"
+            : "LISTENING…"}
         </div>
       )}
 
-      {/* Status / transcript HUD */}
+      {/* Bottom HUD: only mute toggle when active, status hint otherwise */}
       <div className="ai-convo">
         {sessionActive ? (
           <button
@@ -414,15 +469,97 @@ function Index() {
             {status === "thinking" && "◌ THINKING…"}
             {status === "speaking" && "▶ SPEAKING…"}
             {status === "error" && "✕ ERROR"}
-            {status === "paused" && "⏸ PAUSED — TAP CORE TO RESUME"}
             {status === "idle" && "TAP CORE TO SPEAK"}
           </div>
-        
         )}
-        {transcript && <div className="ai-convo__user">YOU: {transcript}</div>}
-        {reply && <div className="ai-convo__ai">JARVIS: {reply}</div>}
         {errorMsg && <div className="ai-convo__err">{errorMsg}</div>}
       </div>
+
+      {/* Mini-orb chat launcher (bottom left) */}
+      <button
+        type="button"
+        onClick={() => setChatOpen((v) => !v)}
+        className={`ai-mini-orb ${chatOpen ? "ai-mini-orb--open" : ""}`}
+        aria-label="Open conversation log"
+      >
+        <span className="ai-mini-orb__core" />
+        {history.length > 0 && !chatOpen && (
+          <span className="ai-mini-orb__badge">{history.length}</span>
+        )}
+      </button>
+
+      {chatOpen && (
+        <aside className="ai-mini-chat" role="dialog" aria-label="Conversation log">
+          <header className="ai-mini-chat__header">
+            <span className="ai-mini-chat__title">CONVERSATION LOG</span>
+            <button
+              type="button"
+              className="ai-mini-chat__close"
+              onClick={() => setChatOpen(false)}
+              aria-label="Close conversation log"
+            >
+              ×
+            </button>
+          </header>
+
+          <div className="ai-mini-chat__body" ref={chatScrollRef}>
+            {history.length === 0 ? (
+              <div className="ai-mini-chat__empty">No conversation yet. Tap the core to begin.</div>
+            ) : (
+              history.map((m, i) => (
+                <div
+                  key={i}
+                  className={`ai-mini-chat__msg ai-mini-chat__msg--${m.role}`}
+                >
+                  <span className="ai-mini-chat__role">
+                    {m.role === "user" ? "YOU" : "JARVIS"}
+                  </span>
+                  <span className="ai-mini-chat__text">{m.content}</span>
+                </div>
+              ))
+            )}
+          </div>
+
+          {(lastUser || lastAssistant) && (
+            <div className="ai-mini-chat__latest">
+              <span className="ai-mini-chat__latest-label">LATEST</span>
+              <span className="ai-mini-chat__latest-text">
+                {(lastAssistant ?? lastUser)?.content}
+              </span>
+            </div>
+          )}
+
+          <footer className="ai-mini-chat__footer">
+            <button
+              type="button"
+              className="ai-mini-chat__attach"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Attach file"
+              title="Attach file"
+            >
+              +
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={handleFilePick}
+            />
+            <div className="ai-mini-chat__files">
+              {attachedFiles.length === 0 ? (
+                <span className="ai-mini-chat__files-empty">Attach files via +</span>
+              ) : (
+                attachedFiles.map((f, i) => (
+                  <span key={i} className="ai-mini-chat__file-chip" title={f.name}>
+                    {f.name}
+                  </span>
+                ))
+              )}
+            </div>
+          </footer>
+        </aside>
+      )}
 
       <div className="ai-vignette" />
       <div className="ai-grid" />
