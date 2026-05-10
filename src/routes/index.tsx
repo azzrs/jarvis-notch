@@ -240,6 +240,22 @@ function Index() {
     setStatus("paused");
   }, [clearSilenceTimer, stopRecognition]);
 
+  const endSession = useCallback(() => {
+    setSessionActive(false);
+    sessionRef.current = false;
+    listeningRef.current = false;
+    greetedRef.current = false;
+    clearSilenceTimer();
+    stopRecognition();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setMuted(false);
+    mutedRef.current = false;
+    setStatus("idle");
+  }, [clearSilenceTimer, stopRecognition]);
+
   const toggleMute = useCallback(() => {
     setMuted((m) => {
       const next = !m;
