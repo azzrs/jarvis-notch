@@ -464,7 +464,7 @@ function Index() {
         </div>
       )}
 
-      {/* Bottom HUD: only mute toggle when active, status hint otherwise */}
+      {/* Bottom HUD: mute toggle when active, end-session when paused, status hint otherwise */}
       <div className="ai-convo">
         {sessionActive ? (
           <button
@@ -474,6 +474,15 @@ function Index() {
           >
             <span className="ai-mute-btn__dot" />
             {muted ? "UNMUTE" : "MUTE"}
+          </button>
+        ) : status === "paused" ? (
+          <button
+            type="button"
+            onClick={endSession}
+            className="ai-end-btn"
+          >
+            <span className="ai-end-btn__dot" />
+            END SESSION
           </button>
         ) : (
           <div className="ai-convo__status">
