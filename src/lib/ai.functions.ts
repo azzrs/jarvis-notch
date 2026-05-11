@@ -128,3 +128,92 @@ export const synthesizeSpeech = createServerFn({ method: "POST" })
     const base64 = Buffer.from(buf).toString("base64");
     return { audio: base64 };
   });
+
+const visionSchema = z.object({
+  prompt: z.string().min(1).max(2000),
+  imageBase64: z.string().min(10),
+  mimeType: z.string().optional(),
+});
+
+export const analyzeVision = createServerFn({ method: "POST" })
+  .inputValidator((input) => visionSchema.parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
+
+    const systemInstruction =
+      "You are JARVIS, a sleek high-tech AI assistant analyzing what you see through the user's camera. Reply briefly (1-3 sentences) in the same language the user speaks. Be specific and confident.";
+
+    const model = "gemini-2.5-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { inline_data: { mime_type: data.mimeType ?? "image/jpeg", data: data.imageBase64 } },
+              { text: data.prompt },
+            ],
+          },
+        ],
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+      }),
+    });
+
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(`Vision error ${res.status}: ${t}`);
+    }
+    const json = await res.json();
+    const reply =
+      json?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    return { reply };
+  });
+
+const weatherSchema = z.object({
+  lat: z.number(),
+  lon: z.number(),
+  units: z.enum(["metric", "imperial"]).optional(),
+});
+
+type WeatherCacheEntry = { at: number; data: any };
+const weatherCache = new Map<string, WeatherCacheEntry>();
+const WEATHER_TTL_MS = 5 * 60 * 1000;
+
+export const getWeather = createServerFn({ method: "POST" })
+  .inputValidator((input) => weatherSchema.parse(input))
+  .handler(async ({ data }) => {
+    const apiKey = process.env.OPENWEATHER_API_KEY;
+    if (!apiKey) throw new Error("OPENWEATHER_API_KEY not configured");
+
+    const units = data.units ?? "metric";
+    const key = `${data.lat.toFixed(2)},${data.lon.toFixed(2)},${units}`;
+    const cached = weatherCache.get(key);
+    if (cached && Date.now() - cached.at < WEATHER_TTL_MS) {
+      return cached.data;
+    }
+
+    const url = `https://api.openweathermap.org/data/2.5/weather?lat=${data.lat}&lon=${data.lon}&units=${units}&appid=${apiKey}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(`Weather error ${res.status}: ${t}`);
+    }
+    const j = await res.json();
+    const out = {
+      location: j?.name ?? "Unknown",
+      country: j?.sys?.country ?? "",
+      description: j?.weather?.[0]?.description ?? "",
+      icon: j?.weather?.[0]?.icon ?? "",
+      tempC: Math.round(j?.main?.temp ?? 0),
+      feelsLikeC: Math.round(j?.main?.feels_like ?? 0),
+      humidity: j?.main?.humidity ?? 0,
+      windKph: Math.round(((j?.wind?.speed ?? 0) * 3.6) * 10) / 10,
+    };
+    weatherCache.set(key, { at: Date.now(), data: out });
+    return out;
+  });
