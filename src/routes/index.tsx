@@ -204,13 +204,15 @@ function Index() {
     let src = sourceMapRef.current.get(audio);
     if (!src) {
       try {
-        src = ctx.createMediaElementSource(audio);
-        src.connect(analyserRef.current);
-        sourceMapRef.current.set(audio, src);
+        const created = ctx.createMediaElementSource(audio);
+        created.connect(analyserRef.current);
+        sourceMapRef.current.set(audio, created);
+        src = created;
       } catch {
         return;
       }
     }
+    if (!src) return;
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     if (pulseRafRef.current) return;
     const buf = new Uint8Array(analyserRef.current.frequencyBinCount);
