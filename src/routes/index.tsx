@@ -102,6 +102,13 @@ function Index() {
 
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { sessionRef.current = sessionActive; }, [sessionActive]);
+  useEffect(() => { wakePausedRef.current = wakePaused; }, [wakePaused]);
+
+  // Holographic clock
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // ---------- Helpers ----------
   const setError = useCallback((msg: string) => {
