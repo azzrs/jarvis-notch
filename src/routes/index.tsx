@@ -987,6 +987,11 @@ function Index() {
           </g>
         </svg>
 
+        <div
+          className={`ai-mic-ring ${status === "listening" ? "ai-mic-ring--active" : ""}`}
+          style={pulseStyle}
+          aria-hidden="true"
+        />
         <motion.button
           type="button"
           onClick={handleOrbClick}
@@ -994,11 +999,13 @@ function Index() {
           className={`ai-core ai-core--btn ai-core--${status}`}
           style={pulseStyle}
           animate={{ scale: status === "speaking" ? 1 + orbPulse * 0.12 : 1 }}
-          transition={{ type: "spring", stiffness: 200, damping: 18 }}
+          whileTap={{ scale: 0.92 }}
+          transition={{ type: "spring", stiffness: 220, damping: 18 }}
         >
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
+          <div className="ai-core__ripple" />
         </motion.button>
       </div>
 
