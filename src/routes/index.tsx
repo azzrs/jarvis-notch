@@ -1122,15 +1122,54 @@ function Index() {
           >
             <header className="ai-mini-chat__header">
               <span className="ai-mini-chat__title">CONVERSATION LOG</span>
-              <button
-                type="button"
-                className="ai-mini-chat__close"
-                onClick={() => setChatOpen(false)}
-                aria-label="Close conversation log"
-              >
-                ×
-              </button>
+              <div className="ai-mini-chat__header-actions">
+                <button
+                  type="button"
+                  className="ai-mini-chat__help"
+                  onClick={() => setCheatsheetOpen((v) => !v)}
+                  aria-label="Show command examples"
+                  title="Command examples"
+                >
+                  ?
+                </button>
+                <button
+                  type="button"
+                  className="ai-mini-chat__close"
+                  onClick={() => setChatOpen(false)}
+                  aria-label="Close conversation log"
+                >
+                  ×
+                </button>
+              </div>
             </header>
+
+            <AnimatePresence>
+              {cheatsheetOpen && (
+                <motion.div
+                  key="cheat"
+                  className="ai-cheatsheet"
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                >
+                  <div className="ai-cheatsheet__title">EXAMPLE COMMANDS</div>
+                  <ul className="ai-cheatsheet__list">
+                    <li>"Jarvis, show me a map of London"</li>
+                    <li>"What is on my screen?"</li>
+                    <li>"What do you see?"</li>
+                    <li>"Weather update"</li>
+                    <li>"Jarvis, what time is it?"</li>
+                  </ul>
+                  <button
+                    type="button"
+                    className="ai-cheatsheet__close"
+                    onClick={() => setCheatsheetOpen(false)}
+                  >
+                    Close
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div className="ai-mini-chat__body" ref={chatScrollRef}>
               {history.length === 0 ? (
