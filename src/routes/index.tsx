@@ -847,7 +847,11 @@ function Index() {
   // pulse-driven CSS variable on orb
   const pulseStyle = {
     ["--orb-pulse" as any]: orbPulse.toFixed(3),
+    ["--mic-pulse" as any]: micPulse.toFixed(3),
   } as React.CSSProperties;
+
+  const timeStr = clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  const dateStr = clock.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 
   return (
     <main className="ai-stage">
@@ -858,8 +862,37 @@ function Index() {
         <div className="ai-brand">
           <span className="ai-brand__dot" />
           <span className="ai-brand__name">JARVIS</span>
+          <div className="ai-clock" aria-label="Current time">
+            <span className="ai-clock__time">{timeStr}</span>
+            <span className="ai-clock__date">{dateStr}</span>
+          </div>
         </div>
         <div className="ai-hud-top__right">
+          <div className="ai-hud-top__row">
+            <button
+              type="button"
+              onClick={toggleVision}
+              className={`ai-vision-toggle ${visionOn ? "ai-vision-toggle--on" : ""}`}
+              aria-label="Toggle camera vision"
+              title="Toggle Live Vision"
+            >
+              <span className="ai-vision-toggle__dot" />
+              {visionOn ? "VISION ON" : "VISION"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen((v) => !v)}
+              className={`ai-privacy-toggle ${privacyOpen ? "ai-privacy-toggle--on" : ""}`}
+              aria-label="Privacy settings"
+              title="Privacy"
+            >
+              ⚿
+            </button>
+            <div className="ai-status-pill">
+              <span className="ai-status-pill__dot" />
+              <span>Online</span>
+            </div>
+          </div>
           {weather && (
             <div className="ai-weather-widget" title={`${weather.location}, ${weather.country}`}>
               {weather.icon && (
@@ -873,20 +906,34 @@ function Index() {
               <span className="ai-weather-widget__loc">{weather.location}</span>
             </div>
           )}
-          <button
-            type="button"
-            onClick={toggleVision}
-            className={`ai-vision-toggle ${visionOn ? "ai-vision-toggle--on" : ""}`}
-            aria-label="Toggle camera vision"
-            title="Toggle Live Vision"
-          >
-            <span className="ai-vision-toggle__dot" />
-            {visionOn ? "VISION ON" : "VISION"}
-          </button>
-          <div className="ai-status-pill">
-            <span className="ai-status-pill__dot" />
-            <span>Online</span>
-          </div>
+          <AnimatePresence>
+            {privacyOpen && (
+              <motion.div
+                key="priv"
+                className="ai-privacy-panel"
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+              >
+                <div className="ai-privacy-panel__title">PRIVACY</div>
+                <button type="button" className="ai-privacy-panel__item" onClick={togglePauseWake}>
+                  <span>{wakePaused ? "Resume Wake-Word" : "Pause Wake-Word"}</span>
+                  <span className={`ai-privacy-panel__pill ${wakePaused ? "off" : "on"}`}>
+                    {wakePaused ? "OFF" : "ON"}
+                  </span>
+                </button>
+                <button type="button" className="ai-privacy-panel__item" onClick={disableAllFeeds}>
+                  <span>Disable Camera / Screen</span>
+                  <span className={`ai-privacy-panel__pill ${visionOn || screenShareOn ? "on" : "off"}`}>
+                    {visionOn || screenShareOn ? "LIVE" : "OFF"}
+                  </span>
+                </button>
+                <button type="button" className="ai-privacy-panel__item ai-privacy-panel__item--danger" onClick={clearMemory}>
+                  Clear Memory
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </header>
 
