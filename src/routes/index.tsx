@@ -61,8 +61,19 @@ function Index() {
   const [visionOn, setVisionOn] = useState(false);
   const [weather, setWeather] = useState<Weather | null>(null);
   const [orbPulse, setOrbPulse] = useState(0);
+  const [micPulse, setMicPulse] = useState(0);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
+  const [wakePaused, setWakePaused] = useState(false);
+  const [screenShareOn, setScreenShareOn] = useState(false);
+  const [clock, setClock] = useState<Date>(() => new Date());
 
   const historyRef = useRef<ChatMsg[]>([]);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const micCtxRef = useRef<AudioContext | null>(null);
+  const micRafRef = useRef<number | null>(null);
+  const wakePausedRef = useRef(false);
   const recognitionRef = useRef<any>(null);
   const wakeRecognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -91,6 +102,13 @@ function Index() {
 
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   useEffect(() => { sessionRef.current = sessionActive; }, [sessionActive]);
+  useEffect(() => { wakePausedRef.current = wakePaused; }, [wakePaused]);
+
+  // Holographic clock
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // ---------- Helpers ----------
   const setError = useCallback((msg: string) => {
@@ -241,7 +259,7 @@ function Index() {
 
   // ---------- Wake word recognizer ----------
   const startWakeRecognition = useCallback(() => {
-    if (sessionRef.current || mutedRef.current) return;
+    if (sessionRef.current || mutedRef.current || wakePausedRef.current) return;
     const SR: any =
       typeof window !== "undefined" &&
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
@@ -268,7 +286,7 @@ function Index() {
     };
     rec.onend = () => {
       // auto-restart
-      if (!sessionRef.current && !mutedRef.current) {
+      if (!sessionRef.current && !mutedRef.current && !wakePausedRef.current) {
         setTimeout(() => startWakeRecognition(), 400);
       }
     };
@@ -617,6 +635,123 @@ function Index() {
     }
   }, [visionOn, setError]);
 
+  // ---------- Screen share toggle ----------
+  const toggleScreenShare = useCallback(async () => {
+    if (screenShareOn) {
+      // revert to camera
+      try {
+        videoStreamRef.current?.getTracks().forEach((t) => t.stop());
+        const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        videoStreamRef.current = cam;
+        if (videoElRef.current) {
+          videoElRef.current.srcObject = cam;
+          videoElRef.current.play().catch(() => {});
+        }
+        setScreenShareOn(false);
+      } catch {
+        setError("Failed to switch back to camera.");
+      }
+      return;
+    }
+    try {
+      const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true });
+      videoStreamRef.current?.getTracks().forEach((t) => t.stop());
+      videoStreamRef.current = stream;
+      setScreenShareOn(true);
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        setScreenShareOn(false);
+        videoStreamRef.current = null;
+        setVisionOn(false);
+      });
+      setTimeout(() => {
+        if (videoElRef.current) {
+          videoElRef.current.srcObject = stream;
+          videoElRef.current.play().catch(() => {});
+        }
+      }, 50);
+    } catch {
+      setError("Screen share permission denied.");
+    }
+  }, [screenShareOn, setError]);
+
+  // ---------- Privacy controls ----------
+  const togglePauseWake = useCallback(() => {
+    setWakePaused((p) => {
+      const next = !p;
+      wakePausedRef.current = next;
+      if (next) {
+        stopWakeRecognition();
+      } else if (!sessionRef.current && !mutedRef.current) {
+        setTimeout(() => startWakeRecognition(), 200);
+      }
+      return next;
+    });
+  }, [stopWakeRecognition, startWakeRecognition]);
+
+  const disableAllFeeds = useCallback(() => {
+    videoStreamRef.current?.getTracks().forEach((t) => t.stop());
+    videoStreamRef.current = null;
+    setVisionOn(false);
+    setScreenShareOn(false);
+  }, []);
+
+  const clearMemory = useCallback(() => {
+    historyRef.current = [];
+    setHistory([]);
+    setAttachedFiles([]);
+  }, []);
+
+  // ---------- Mic visualizer (user input ring) ----------
+  useEffect(() => {
+    const active = status === "listening" && sessionActive && !muted;
+    if (!active) {
+      if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      micAnalyserRef.current = null;
+      setMicPulse(0);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+        micStreamRef.current = stream;
+        const Ctx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+        const ctx: AudioContext = micCtxRef.current ?? new Ctx();
+        micCtxRef.current = ctx;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const src = ctx.createMediaStreamSource(stream);
+        const an = ctx.createAnalyser();
+        an.fftSize = 256;
+        src.connect(an);
+        micAnalyserRef.current = an;
+        const buf = new Uint8Array(an.frequencyBinCount);
+        const tick = () => {
+          if (!micAnalyserRef.current) return;
+          micAnalyserRef.current.getByteFrequencyData(buf);
+          let s = 0;
+          for (let i = 0; i < buf.length; i++) s += buf[i];
+          setMicPulse(s / buf.length / 255);
+          micRafRef.current = requestAnimationFrame(tick);
+        };
+        micRafRef.current = requestAnimationFrame(tick);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      micAnalyserRef.current = null;
+    };
+  }, [status, sessionActive, muted]);
+
   // ---------- Mount: wake word + geo ----------
   useEffect(() => {
     (async () => {
@@ -712,7 +847,11 @@ function Index() {
   // pulse-driven CSS variable on orb
   const pulseStyle = {
     ["--orb-pulse" as any]: orbPulse.toFixed(3),
+    ["--mic-pulse" as any]: micPulse.toFixed(3),
   } as React.CSSProperties;
+
+  const timeStr = clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  const dateStr = clock.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 
   return (
     <main className="ai-stage">
@@ -723,8 +862,37 @@ function Index() {
         <div className="ai-brand">
           <span className="ai-brand__dot" />
           <span className="ai-brand__name">JARVIS</span>
+          <div className="ai-clock" aria-label="Current time">
+            <span className="ai-clock__time">{timeStr}</span>
+            <span className="ai-clock__date">{dateStr}</span>
+          </div>
         </div>
         <div className="ai-hud-top__right">
+          <div className="ai-hud-top__row">
+            <button
+              type="button"
+              onClick={toggleVision}
+              className={`ai-vision-toggle ${visionOn ? "ai-vision-toggle--on" : ""}`}
+              aria-label="Toggle camera vision"
+              title="Toggle Live Vision"
+            >
+              <span className="ai-vision-toggle__dot" />
+              {visionOn ? "VISION ON" : "VISION"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen((v) => !v)}
+              className={`ai-privacy-toggle ${privacyOpen ? "ai-privacy-toggle--on" : ""}`}
+              aria-label="Privacy settings"
+              title="Privacy"
+            >
+              ⚿
+            </button>
+            <div className="ai-status-pill">
+              <span className="ai-status-pill__dot" />
+              <span>Online</span>
+            </div>
+          </div>
           {weather && (
             <div className="ai-weather-widget" title={`${weather.location}, ${weather.country}`}>
               {weather.icon && (
@@ -738,20 +906,34 @@ function Index() {
               <span className="ai-weather-widget__loc">{weather.location}</span>
             </div>
           )}
-          <button
-            type="button"
-            onClick={toggleVision}
-            className={`ai-vision-toggle ${visionOn ? "ai-vision-toggle--on" : ""}`}
-            aria-label="Toggle camera vision"
-            title="Toggle Live Vision"
-          >
-            <span className="ai-vision-toggle__dot" />
-            {visionOn ? "VISION ON" : "VISION"}
-          </button>
-          <div className="ai-status-pill">
-            <span className="ai-status-pill__dot" />
-            <span>Online</span>
-          </div>
+          <AnimatePresence>
+            {privacyOpen && (
+              <motion.div
+                key="priv"
+                className="ai-privacy-panel"
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+              >
+                <div className="ai-privacy-panel__title">PRIVACY</div>
+                <button type="button" className="ai-privacy-panel__item" onClick={togglePauseWake}>
+                  <span>{wakePaused ? "Resume Wake-Word" : "Pause Wake-Word"}</span>
+                  <span className={`ai-privacy-panel__pill ${wakePaused ? "off" : "on"}`}>
+                    {wakePaused ? "OFF" : "ON"}
+                  </span>
+                </button>
+                <button type="button" className="ai-privacy-panel__item" onClick={disableAllFeeds}>
+                  <span>Disable Camera / Screen</span>
+                  <span className={`ai-privacy-panel__pill ${visionOn || screenShareOn ? "on" : "off"}`}>
+                    {visionOn || screenShareOn ? "LIVE" : "OFF"}
+                  </span>
+                </button>
+                <button type="button" className="ai-privacy-panel__item ai-privacy-panel__item--danger" onClick={clearMemory}>
+                  Clear Memory
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </header>
 
@@ -805,6 +987,11 @@ function Index() {
           </g>
         </svg>
 
+        <div
+          className={`ai-mic-ring ${status === "listening" ? "ai-mic-ring--active" : ""}`}
+          style={pulseStyle}
+          aria-hidden="true"
+        />
         <motion.button
           type="button"
           onClick={handleOrbClick}
@@ -812,11 +999,13 @@ function Index() {
           className={`ai-core ai-core--btn ai-core--${status}`}
           style={pulseStyle}
           animate={{ scale: status === "speaking" ? 1 + orbPulse * 0.12 : 1 }}
-          transition={{ type: "spring", stiffness: 200, damping: 18 }}
+          whileTap={{ scale: 0.92 }}
+          transition={{ type: "spring", stiffness: 220, damping: 18 }}
         >
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
+          <div className="ai-core__ripple" />
         </motion.button>
       </div>
 
@@ -933,15 +1122,54 @@ function Index() {
           >
             <header className="ai-mini-chat__header">
               <span className="ai-mini-chat__title">CONVERSATION LOG</span>
-              <button
-                type="button"
-                className="ai-mini-chat__close"
-                onClick={() => setChatOpen(false)}
-                aria-label="Close conversation log"
-              >
-                ×
-              </button>
+              <div className="ai-mini-chat__header-actions">
+                <button
+                  type="button"
+                  className="ai-mini-chat__help"
+                  onClick={() => setCheatsheetOpen((v) => !v)}
+                  aria-label="Show command examples"
+                  title="Command examples"
+                >
+                  ?
+                </button>
+                <button
+                  type="button"
+                  className="ai-mini-chat__close"
+                  onClick={() => setChatOpen(false)}
+                  aria-label="Close conversation log"
+                >
+                  ×
+                </button>
+              </div>
             </header>
+
+            <AnimatePresence>
+              {cheatsheetOpen && (
+                <motion.div
+                  key="cheat"
+                  className="ai-cheatsheet"
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                >
+                  <div className="ai-cheatsheet__title">EXAMPLE COMMANDS</div>
+                  <ul className="ai-cheatsheet__list">
+                    <li>"Jarvis, show me a map of London"</li>
+                    <li>"What is on my screen?"</li>
+                    <li>"What do you see?"</li>
+                    <li>"Weather update"</li>
+                    <li>"Jarvis, what time is it?"</li>
+                  </ul>
+                  <button
+                    type="button"
+                    className="ai-cheatsheet__close"
+                    onClick={() => setCheatsheetOpen(false)}
+                  >
+                    Close
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div className="ai-mini-chat__body" ref={chatScrollRef}>
               {history.length === 0 ? (
@@ -1031,13 +1259,22 @@ function Index() {
               <div className="ai-pip__corner ai-pip__corner--bl" />
               <div className="ai-pip__corner ai-pip__corner--br" />
               <div className="ai-pip__scan" />
-              <div className="ai-pip__live"><span /> LIVE</div>
+              <div className="ai-pip__live"><span /> {screenShareOn ? "SCREEN" : "LIVE"}</div>
               <button
                 type="button"
                 className="ai-pip__close"
                 onClick={toggleVision}
                 aria-label="Close camera"
               >×</button>
+              <button
+                type="button"
+                className={`ai-pip__share ${screenShareOn ? "ai-pip__share--on" : ""}`}
+                onClick={toggleScreenShare}
+                aria-label="Toggle screen share"
+                title={screenShareOn ? "Switch to camera" : "Share screen"}
+              >
+                {screenShareOn ? "▣" : "⧉"}
+              </button>
             </div>
           </motion.div>
         )}
