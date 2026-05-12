@@ -286,7 +286,7 @@ function Index() {
     };
     rec.onend = () => {
       // auto-restart
-      if (!sessionRef.current && !mutedRef.current) {
+      if (!sessionRef.current && !mutedRef.current && !wakePausedRef.current) {
         setTimeout(() => startWakeRecognition(), 400);
       }
     };
