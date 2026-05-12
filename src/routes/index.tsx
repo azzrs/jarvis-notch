@@ -259,7 +259,7 @@ function Index() {
 
   // ---------- Wake word recognizer ----------
   const startWakeRecognition = useCallback(() => {
-    if (sessionRef.current || mutedRef.current) return;
+    if (sessionRef.current || mutedRef.current || wakePausedRef.current) return;
     const SR: any =
       typeof window !== "undefined" &&
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
