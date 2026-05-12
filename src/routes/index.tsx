@@ -635,6 +635,123 @@ function Index() {
     }
   }, [visionOn, setError]);
 
+  // ---------- Screen share toggle ----------
+  const toggleScreenShare = useCallback(async () => {
+    if (screenShareOn) {
+      // revert to camera
+      try {
+        videoStreamRef.current?.getTracks().forEach((t) => t.stop());
+        const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        videoStreamRef.current = cam;
+        if (videoElRef.current) {
+          videoElRef.current.srcObject = cam;
+          videoElRef.current.play().catch(() => {});
+        }
+        setScreenShareOn(false);
+      } catch {
+        setError("Failed to switch back to camera.");
+      }
+      return;
+    }
+    try {
+      const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true });
+      videoStreamRef.current?.getTracks().forEach((t) => t.stop());
+      videoStreamRef.current = stream;
+      setScreenShareOn(true);
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        setScreenShareOn(false);
+        videoStreamRef.current = null;
+        setVisionOn(false);
+      });
+      setTimeout(() => {
+        if (videoElRef.current) {
+          videoElRef.current.srcObject = stream;
+          videoElRef.current.play().catch(() => {});
+        }
+      }, 50);
+    } catch {
+      setError("Screen share permission denied.");
+    }
+  }, [screenShareOn, setError]);
+
+  // ---------- Privacy controls ----------
+  const togglePauseWake = useCallback(() => {
+    setWakePaused((p) => {
+      const next = !p;
+      wakePausedRef.current = next;
+      if (next) {
+        stopWakeRecognition();
+      } else if (!sessionRef.current && !mutedRef.current) {
+        setTimeout(() => startWakeRecognition(), 200);
+      }
+      return next;
+    });
+  }, [stopWakeRecognition, startWakeRecognition]);
+
+  const disableAllFeeds = useCallback(() => {
+    videoStreamRef.current?.getTracks().forEach((t) => t.stop());
+    videoStreamRef.current = null;
+    setVisionOn(false);
+    setScreenShareOn(false);
+  }, []);
+
+  const clearMemory = useCallback(() => {
+    historyRef.current = [];
+    setHistory([]);
+    setAttachedFiles([]);
+  }, []);
+
+  // ---------- Mic visualizer (user input ring) ----------
+  useEffect(() => {
+    const active = status === "listening" && sessionActive && !muted;
+    if (!active) {
+      if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      micAnalyserRef.current = null;
+      setMicPulse(0);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+        micStreamRef.current = stream;
+        const Ctx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+        const ctx: AudioContext = micCtxRef.current ?? new Ctx();
+        micCtxRef.current = ctx;
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const src = ctx.createMediaStreamSource(stream);
+        const an = ctx.createAnalyser();
+        an.fftSize = 256;
+        src.connect(an);
+        micAnalyserRef.current = an;
+        const buf = new Uint8Array(an.frequencyBinCount);
+        const tick = () => {
+          if (!micAnalyserRef.current) return;
+          micAnalyserRef.current.getByteFrequencyData(buf);
+          let s = 0;
+          for (let i = 0; i < buf.length; i++) s += buf[i];
+          setMicPulse(s / buf.length / 255);
+          micRafRef.current = requestAnimationFrame(tick);
+        };
+        micRafRef.current = requestAnimationFrame(tick);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+      micAnalyserRef.current = null;
+    };
+  }, [status, sessionActive, muted]);
+
   // ---------- Mount: wake word + geo ----------
   useEffect(() => {
     (async () => {
