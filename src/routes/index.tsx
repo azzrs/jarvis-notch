@@ -1259,13 +1259,22 @@ function Index() {
               <div className="ai-pip__corner ai-pip__corner--bl" />
               <div className="ai-pip__corner ai-pip__corner--br" />
               <div className="ai-pip__scan" />
-              <div className="ai-pip__live"><span /> LIVE</div>
+              <div className="ai-pip__live"><span /> {screenShareOn ? "SCREEN" : "LIVE"}</div>
               <button
                 type="button"
                 className="ai-pip__close"
                 onClick={toggleVision}
                 aria-label="Close camera"
               >×</button>
+              <button
+                type="button"
+                className={`ai-pip__share ${screenShareOn ? "ai-pip__share--on" : ""}`}
+                onClick={toggleScreenShare}
+                aria-label="Toggle screen share"
+                title={screenShareOn ? "Switch to camera" : "Share screen"}
+              >
+                {screenShareOn ? "▣" : "⧉"}
+              </button>
             </div>
           </motion.div>
         )}
