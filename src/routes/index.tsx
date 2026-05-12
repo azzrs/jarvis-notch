@@ -61,8 +61,19 @@ function Index() {
   const [visionOn, setVisionOn] = useState(false);
   const [weather, setWeather] = useState<Weather | null>(null);
   const [orbPulse, setOrbPulse] = useState(0);
+  const [micPulse, setMicPulse] = useState(0);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
+  const [wakePaused, setWakePaused] = useState(false);
+  const [screenShareOn, setScreenShareOn] = useState(false);
+  const [clock, setClock] = useState<Date>(() => new Date());
 
   const historyRef = useRef<ChatMsg[]>([]);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const micCtxRef = useRef<AudioContext | null>(null);
+  const micRafRef = useRef<number | null>(null);
+  const wakePausedRef = useRef(false);
   const recognitionRef = useRef<any>(null);
   const wakeRecognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
