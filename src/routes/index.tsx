@@ -1241,7 +1241,7 @@ function Index() {
               <span className="ai-end-btn__dot" />
               END SESSION
             </motion.button>
-          ) : (
+          ) : (status === "thinking" || status === "speaking" || status === "error") ? (
             <motion.div
               key="hint"
               className="ai-convo__status"
@@ -1249,13 +1249,11 @@ function Index() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              {status === "armed" && 'SAY "JARVIS" TO BEGIN'}
               {status === "thinking" && "◌ THINKING…"}
               {status === "speaking" && "▶ SPEAKING…"}
               {status === "error" && "✕ ERROR"}
-              {status === "idle" && "TAP CORE TO SPEAK"}
             </motion.div>
-          )}
+          ) : null}
         </AnimatePresence>
       </div>
 
