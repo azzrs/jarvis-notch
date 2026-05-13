@@ -715,7 +715,7 @@ function Index() {
     } catch {
       setError("Screen share permission denied.");
     }
-  }, [screenShareOn, setError]);
+  }, [screenShareOn, visionOn, setError]);
 
   // ---------- Privacy controls ----------
   const togglePauseWake = useCallback(() => {
