@@ -869,8 +869,7 @@ function Index() {
   }, []);
 
   const indicatorLabel =
-    status === "armed" ? "WAKE WORD READY"
-    : status === "paused" ? "PAUSED"
+    status === "paused" ? "PAUSED"
     : muted ? "MUTED"
     : status === "thinking" ? "THINKING…"
     : status === "speaking" ? "SPEAKING…"
