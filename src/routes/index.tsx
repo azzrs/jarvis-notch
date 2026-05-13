@@ -618,6 +618,7 @@ function Index() {
   }, [resumeListening, clearSilenceTimer, stopRecognition]);
 
   const handleOrbClick = useCallback(() => {
+    setRippleKey((k) => k + 1);
     if (status === "thinking") return;
     if (sessionRef.current) {
       pauseConversation();
