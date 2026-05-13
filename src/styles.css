@@ -1320,33 +1320,125 @@
   pointer-events: none;
   opacity: 0;
 }
-.ai-core--btn:active .ai-core__ripple {
-  animation: orbRipple 0.55s ease-out;
+.ai-core--rippling .ai-core__ripple {
+  animation: orbRipple 0.7s ease-out;
 }
 @keyframes orbRipple {
-  0% { box-shadow: 0 0 0 0 rgba(160, 220, 255, 0.55); opacity: 1; }
-  100% { box-shadow: 0 0 0 80px rgba(160, 220, 255, 0); opacity: 0; }
+  0% { box-shadow: 0 0 0 0 rgba(160, 220, 255, 0.7), 0 0 0 0 rgba(160, 220, 255, 0.5); opacity: 1; }
+  100% { box-shadow: 0 0 0 110px rgba(160, 220, 255, 0), 0 0 0 160px rgba(160, 220, 255, 0); opacity: 0; }
 }
 
-/* Listening: fast pulse + clockwise spin */
-.ai-core--listening .ai-core__inner {
-  animation: spin 8s linear infinite;
-}
-.ai-core--listening {
-  animation: pulse 1.4s ease-in-out infinite;
-}
+/* Listening: clockwise spin only — NO size pulse */
+.ai-core--listening .ai-core__inner { animation: spin 8s linear infinite; }
 
-/* Thinking: slow breathing + counter-clockwise */
-.ai-core--thinking .ai-core__inner {
-  animation: spin 14s linear infinite reverse;
-}
-.ai-core--thinking {
-  animation: pulse 5s ease-in-out infinite;
-}
+/* Thinking: counter-clockwise — NO size pulse */
+.ai-core--thinking .ai-core__inner { animation: spin 14s linear infinite reverse; }
 
 /* Speaking handled via JS amplitude already */
-.ai-core--speaking .ai-core__inner {
-  animation: spin 10s linear infinite;
+.ai-core--speaking .ai-core__inner { animation: spin 10s linear infinite; }
+
+/* ============ Spark particles around core ============ */
+.ai-core__sparks {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  z-index: 4;
+}
+.ai-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(255,255,255,0.95), 0 0 12px rgba(180, 220, 255, 0.7);
+  transform-origin: 0 0;
+  animation: sparkPulse 2.4s ease-in-out infinite;
+}
+@keyframes sparkPulse {
+  0%, 100% { opacity: 0.25; transform: translate(var(--sx), var(--sy)) scale(0.6); }
+  50%      { opacity: 1;    transform: translate(var(--sx), var(--sy)) scale(1.4); }
+}
+
+/* ============ MAP MODE ============ */
+.ai-orb-wrap--map {
+  top: auto !important;
+  left: auto !important;
+  bottom: 4vh;
+  right: 4vw;
+  transform: scale(0.7) !important;
+  transform-origin: bottom right;
+  transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 9;
+}
+.ai-orb-wrap {
+  transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ai-map-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  background: #000;
+}
+.ai-map-bg iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  filter: invert(0.92) hue-rotate(180deg) saturate(0.7) brightness(0.95) contrast(1.1);
+}
+.ai-map-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,8,20,0.55) 100%);
+}
+.ai-map-close {
+  position: absolute;
+  top: 90px;
+  right: 28px;
+  z-index: 11;
+  padding: 8px 16px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.35em;
+  color: #cfeaff;
+  background: rgba(8, 20, 40, 0.7);
+  border: 1px solid rgba(120, 220, 255, 0.5);
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* ============ POP-OUT (Float) button ============ */
+.ai-popout-btn {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  z-index: 8;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(8, 20, 40, 0.7);
+  border: 1px solid rgba(120, 220, 255, 0.5);
+  color: #cfeaff;
+  cursor: pointer;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(6px);
+}
+.ai-popout-btn:hover { background: rgba(80, 180, 255, 0.25); }
+.ai-popout-stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 50%, #061029, #02060f 70%);
 }
 
 /* ============ GLASSMORPHISM upgrades ============ */
