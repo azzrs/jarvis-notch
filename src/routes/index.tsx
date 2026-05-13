@@ -1120,8 +1120,7 @@ function Index() {
           type="button"
           onClick={handleOrbClick}
           aria-label="Activate JARVIS"
-          className={`ai-core ai-core--btn ai-core--${status} ai-core--rippling`}
-          key={`orb-${rippleKey}`}
+          className={`ai-core ai-core--btn ai-core--${status}`}
           style={pulseStyle}
           animate={{ scale: status === "speaking" ? 1 + orbPulse * 0.12 : 1 }}
           whileTap={{ scale: 0.92 }}
