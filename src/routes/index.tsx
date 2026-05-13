@@ -584,7 +584,7 @@ function Index() {
     setSessionActive(false);
     sessionRef.current = false;
     listeningRef.current = false;
-    greetedRef.current = false;
+    // greetedRef intentionally NOT reset — greeting plays only once per page load
     clearSilenceTimer();
     stopRecognition();
     if (audioRef.current) {
@@ -594,7 +594,7 @@ function Index() {
     stopPulse();
     setMuted(false);
     mutedRef.current = false;
-    setStatus("armed");
+    setStatus("idle");
     setTimeout(() => startWakeRecognition(), 200);
   }, [clearSilenceTimer, stopRecognition, stopPulse, startWakeRecognition]);
 
