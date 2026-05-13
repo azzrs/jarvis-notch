@@ -561,7 +561,7 @@
 /* Top-left listening indicator (replaces bottom LISTENING text) */
 .ai-listen-indicator {
   position: absolute;
-  top: 70px;
+  top: 120px;
   left: 28px;
   display: inline-flex;
   align-items: center;
