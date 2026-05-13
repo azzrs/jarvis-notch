@@ -1031,8 +1031,38 @@ function Index() {
         </div>
       </header>
 
+      {/* Map background (Map Mode) */}
+      <AnimatePresence>
+        {mapMode && (
+          <motion.div
+            key="map"
+            className="ai-map-bg"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+          >
+            <iframe
+              title={`Map of ${mapMode}`}
+              src={`https://maps.google.com/maps?q=${encodeURIComponent(mapMode)}&t=k&z=12&output=embed`}
+              loading="lazy"
+              allowFullScreen
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {mapMode && (
+        <button type="button" className="ai-map-close" onClick={() => setMapMode(null)}>
+          ✕ CLOSE MAP
+        </button>
+      )}
+
       {/* Orb + HUD */}
-      <div className="ai-orb-wrap">
+      <motion.div
+        className={`ai-orb-wrap ${mapMode ? "ai-orb-wrap--map" : ""}`}
+        animate={mapMode ? { rotate: 360 } : { rotate: 0 }}
+        transition={{ duration: 1.2, ease: "easeInOut" }}
+      >
         <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
           <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
             <line x1="0" y1="260" x2="520" y2="260" />
@@ -1090,7 +1120,8 @@ function Index() {
           type="button"
           onClick={handleOrbClick}
           aria-label="Activate JARVIS"
-          className={`ai-core ai-core--btn ai-core--${status}`}
+          className={`ai-core ai-core--btn ai-core--${status} ai-core--rippling`}
+          key={`orb-${rippleKey}`}
           style={pulseStyle}
           animate={{ scale: status === "speaking" ? 1 + orbPulse * 0.12 : 1 }}
           whileTap={{ scale: 0.92 }}
@@ -1100,8 +1131,52 @@ function Index() {
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
           <div className="ai-core__ripple" />
+          <div className="ai-core__sparks" aria-hidden="true">
+            {sparks.map((s, i) => (
+              <span
+                key={i}
+                className="ai-spark"
+                style={{
+                  ["--sx" as any]: s.sx,
+                  ["--sy" as any]: s.sy,
+                  animationDelay: s.delay,
+                }}
+              />
+            ))}
+          </div>
         </motion.button>
-      </div>
+      </motion.div>
+
+      {/* Pop-out (Float) button */}
+      <button
+        type="button"
+        className="ai-popout-btn"
+        onClick={openPopout}
+        aria-label="Pop out orb"
+        title="Float (Picture-in-Picture)"
+      >
+        ⤢
+      </button>
+
+      {/* Pop-out portal — mirrors the orb in a floating window */}
+      {popoutContainer && createPortal(
+        <div className="ai-orb-wrap" style={{ position: "relative", width: 220, height: 220 }}>
+          <div
+            className={`ai-mic-ring ${status === "listening" ? "ai-mic-ring--active" : ""}`}
+            style={pulseStyle}
+            aria-hidden="true"
+          />
+          <div
+            className={`ai-core ai-core--${status}`}
+            style={pulseStyle}
+          >
+            <div className="ai-core__glow" />
+            <div className="ai-core__inner" />
+            <div className="ai-core__hot" />
+          </div>
+        </div>,
+        popoutContainer
+      )}
 
       {/* Top-left status indicator */}
       <AnimatePresence>
