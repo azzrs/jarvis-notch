@@ -681,13 +681,30 @@ function Index() {
     }
     try {
       const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true });
+      prevCamBeforeShareRef.current = visionOn;
       videoStreamRef.current?.getTracks().forEach((t) => t.stop());
       videoStreamRef.current = stream;
       setScreenShareOn(true);
-      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      setVisionOn(true); // ensure PiP is visible
+      stream.getVideoTracks()[0]?.addEventListener("ended", async () => {
         setScreenShareOn(false);
         videoStreamRef.current = null;
-        setVisionOn(false);
+        if (prevCamBeforeShareRef.current) {
+          // return to prior camera state
+          try {
+            const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+            videoStreamRef.current = cam;
+            if (videoElRef.current) {
+              videoElRef.current.srcObject = cam;
+              videoElRef.current.play().catch(() => {});
+            }
+            setVisionOn(true);
+          } catch {
+            setVisionOn(false);
+          }
+        } else {
+          setVisionOn(false);
+        }
       });
       setTimeout(() => {
         if (videoElRef.current) {
