@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
 import { motion, AnimatePresence } from "framer-motion";
 import { chatWithGemini, synthesizeSpeech, analyzeVision, getWeather } from "@/lib/ai.functions";
@@ -41,6 +42,8 @@ const VISION_INTENT =
   /(what (do|can) you see|what am i holding|describe (this|that|what)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang)/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
+const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
+const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta)/i;
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -67,6 +70,11 @@ function Index() {
   const [wakePaused, setWakePaused] = useState(false);
   const [screenShareOn, setScreenShareOn] = useState(false);
   const [clock, setClock] = useState<Date>(() => new Date());
+  const [mapMode, setMapMode] = useState<string | null>(null);
+  const [rippleKey, setRippleKey] = useState(0);
+  const [popoutContainer, setPopoutContainer] = useState<HTMLElement | null>(null);
+  const popoutWinRef = useRef<Window | null>(null);
+  const prevCamBeforeShareRef = useRef<boolean>(false);
 
   const historyRef = useRef<ChatMsg[]>([]);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -477,6 +485,23 @@ function Index() {
     stopRecognition();
     pushHistory({ role: "user", content: text });
 
+    const mapOpen = text.match(MAP_OPEN_INTENT);
+    if (mapOpen) {
+      const loc = mapOpen[1].trim();
+      setMapMode(loc);
+      const reply = `Displaying map of ${loc}, Sir.`;
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      return;
+    }
+    if (MAP_CLOSE_INTENT.test(text)) {
+      setMapMode(null);
+      const reply = "Closing map, Sir.";
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      return;
+    }
+
     if (visionOn && VISION_INTENT.test(text)) {
       return runVisionTurn(text);
     }
@@ -559,7 +584,7 @@ function Index() {
     setSessionActive(false);
     sessionRef.current = false;
     listeningRef.current = false;
-    greetedRef.current = false;
+    // greetedRef intentionally NOT reset — greeting plays only once per page load
     clearSilenceTimer();
     stopRecognition();
     if (audioRef.current) {
@@ -569,7 +594,7 @@ function Index() {
     stopPulse();
     setMuted(false);
     mutedRef.current = false;
-    setStatus("armed");
+    setStatus("idle");
     setTimeout(() => startWakeRecognition(), 200);
   }, [clearSilenceTimer, stopRecognition, stopPulse, startWakeRecognition]);
 
@@ -593,6 +618,7 @@ function Index() {
   }, [resumeListening, clearSilenceTimer, stopRecognition]);
 
   const handleOrbClick = useCallback(() => {
+    setRippleKey((k) => k + 1);
     if (status === "thinking") return;
     if (sessionRef.current) {
       pauseConversation();
@@ -655,13 +681,30 @@ function Index() {
     }
     try {
       const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true });
+      prevCamBeforeShareRef.current = visionOn;
       videoStreamRef.current?.getTracks().forEach((t) => t.stop());
       videoStreamRef.current = stream;
       setScreenShareOn(true);
-      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      setVisionOn(true); // ensure PiP is visible
+      stream.getVideoTracks()[0]?.addEventListener("ended", async () => {
         setScreenShareOn(false);
         videoStreamRef.current = null;
-        setVisionOn(false);
+        if (prevCamBeforeShareRef.current) {
+          // return to prior camera state
+          try {
+            const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+            videoStreamRef.current = cam;
+            if (videoElRef.current) {
+              videoElRef.current.srcObject = cam;
+              videoElRef.current.play().catch(() => {});
+            }
+            setVisionOn(true);
+          } catch {
+            setVisionOn(false);
+          }
+        } else {
+          setVisionOn(false);
+        }
       });
       setTimeout(() => {
         if (videoElRef.current) {
@@ -672,7 +715,7 @@ function Index() {
     } catch {
       setError("Screen share permission denied.");
     }
-  }, [screenShareOn, setError]);
+  }, [screenShareOn, visionOn, setError]);
 
   // ---------- Privacy controls ----------
   const togglePauseWake = useCallback(() => {
@@ -826,8 +869,7 @@ function Index() {
   }, []);
 
   const indicatorLabel =
-    status === "armed" ? "WAKE WORD READY"
-    : status === "paused" ? "PAUSED"
+    status === "paused" ? "PAUSED"
     : muted ? "MUTED"
     : status === "thinking" ? "THINKING…"
     : status === "speaking" ? "SPEAKING…"
@@ -853,6 +895,59 @@ function Index() {
   const timeStr = clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   const dateStr = clock.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 
+  // Spark particle positions (deterministic ring scatter)
+  const sparks = useMemo(() => {
+    return Array.from({ length: 14 }).map((_, i) => {
+      const a = (i / 14) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
+      const r = 130 + (i % 3) * 14;
+      return {
+        sx: `${Math.cos(a) * r}px`,
+        sy: `${Math.sin(a) * r}px`,
+        delay: `${(i * 0.17) % 2.4}s`,
+      };
+    });
+  }, []);
+
+  // Pop-out (Float) mode via documentPictureInPicture
+  const openPopout = useCallback(async () => {
+    const dpip = (window as any).documentPictureInPicture;
+    if (!dpip?.requestWindow) {
+      setError("Float mode not supported in this browser.");
+      return;
+    }
+    try {
+      const win: Window = await dpip.requestWindow({ width: 280, height: 320 });
+      // Copy stylesheets
+      Array.from(document.styleSheets).forEach((ss) => {
+        try {
+          const css = Array.from((ss as CSSStyleSheet).cssRules).map((r) => r.cssText).join("");
+          const style = win.document.createElement("style");
+          style.textContent = css;
+          win.document.head.appendChild(style);
+        } catch {
+          if ((ss as any).href) {
+            const link = win.document.createElement("link");
+            link.rel = "stylesheet";
+            link.href = (ss as any).href;
+            win.document.head.appendChild(link);
+          }
+        }
+      });
+      win.document.body.style.margin = "0";
+      const container = win.document.createElement("div");
+      container.className = "ai-popout-stage";
+      win.document.body.appendChild(container);
+      popoutWinRef.current = win;
+      setPopoutContainer(container);
+      win.addEventListener("pagehide", () => {
+        popoutWinRef.current = null;
+        setPopoutContainer(null);
+      });
+    } catch {
+      setError("Failed to open Float window.");
+    }
+  }, [setError]);
+
   return (
     <main className="ai-stage">
       <canvas ref={canvasRef} className="ai-particles" />
@@ -860,8 +955,7 @@ function Index() {
       {/* Top HUD */}
       <header className="ai-hud-top">
         <div className="ai-brand">
-          <span className="ai-brand__dot" />
-          <span className="ai-brand__name">JARVIS</span>
+          <span className="ai-brand__name">J.A.R.V.I.S.</span>
           <div className="ai-clock" aria-label="Current time">
             <span className="ai-clock__time">{timeStr}</span>
             <span className="ai-clock__date">{dateStr}</span>
@@ -937,8 +1031,38 @@ function Index() {
         </div>
       </header>
 
+      {/* Map background (Map Mode) */}
+      <AnimatePresence>
+        {mapMode && (
+          <motion.div
+            key="map"
+            className="ai-map-bg"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+          >
+            <iframe
+              title={`Map of ${mapMode}`}
+              src={`https://maps.google.com/maps?q=${encodeURIComponent(mapMode)}&t=k&z=12&output=embed`}
+              loading="lazy"
+              allowFullScreen
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {mapMode && (
+        <button type="button" className="ai-map-close" onClick={() => setMapMode(null)}>
+          ✕ CLOSE MAP
+        </button>
+      )}
+
       {/* Orb + HUD */}
-      <div className="ai-orb-wrap">
+      <motion.div
+        className={`ai-orb-wrap ${mapMode ? "ai-orb-wrap--map" : ""}`}
+        animate={mapMode ? { rotate: 360 } : { rotate: 0 }}
+        transition={{ duration: 1.2, ease: "easeInOut" }}
+      >
         <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
           <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
             <line x1="0" y1="260" x2="520" y2="260" />
@@ -1005,9 +1129,53 @@ function Index() {
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
-          <div className="ai-core__ripple" />
+          <div key={rippleKey} className={`ai-core__ripple ${rippleKey ? "ai-core__ripple--fire" : ""}`} />
+          <div className="ai-core__sparks" aria-hidden="true">
+            {sparks.map((s, i) => (
+              <span
+                key={i}
+                className="ai-spark"
+                style={{
+                  ["--sx" as any]: s.sx,
+                  ["--sy" as any]: s.sy,
+                  animationDelay: s.delay,
+                }}
+              />
+            ))}
+          </div>
         </motion.button>
-      </div>
+      </motion.div>
+
+      {/* Pop-out (Float) button */}
+      <button
+        type="button"
+        className="ai-popout-btn"
+        onClick={openPopout}
+        aria-label="Pop out orb"
+        title="Float (Picture-in-Picture)"
+      >
+        ⤢
+      </button>
+
+      {/* Pop-out portal — mirrors the orb in a floating window */}
+      {popoutContainer && createPortal(
+        <div className="ai-orb-wrap" style={{ position: "relative", width: 220, height: 220 }}>
+          <div
+            className={`ai-mic-ring ${status === "listening" ? "ai-mic-ring--active" : ""}`}
+            style={pulseStyle}
+            aria-hidden="true"
+          />
+          <div
+            className={`ai-core ai-core--${status}`}
+            style={pulseStyle}
+          >
+            <div className="ai-core__glow" />
+            <div className="ai-core__inner" />
+            <div className="ai-core__hot" />
+          </div>
+        </div>,
+        popoutContainer
+      )}
 
       {/* Top-left status indicator */}
       <AnimatePresence>
@@ -1073,7 +1241,7 @@ function Index() {
               <span className="ai-end-btn__dot" />
               END SESSION
             </motion.button>
-          ) : (
+          ) : (status === "thinking" || status === "speaking" || status === "error") ? (
             <motion.div
               key="hint"
               className="ai-convo__status"
@@ -1081,13 +1249,11 @@ function Index() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
-              {status === "armed" && 'SAY "JARVIS" TO BEGIN'}
               {status === "thinking" && "◌ THINKING…"}
               {status === "speaking" && "▶ SPEAKING…"}
               {status === "error" && "✕ ERROR"}
-              {status === "idle" && "TAP CORE TO SPEAK"}
             </motion.div>
-          )}
+          ) : null}
         </AnimatePresence>
       </div>
 
