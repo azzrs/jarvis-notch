@@ -42,6 +42,8 @@ const VISION_INTENT =
   /(what (do|can) you see|what am i holding|describe (this|that|what)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang)/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
+const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
+const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta)/i;
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
