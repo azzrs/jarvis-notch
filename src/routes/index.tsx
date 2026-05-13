@@ -70,6 +70,11 @@ function Index() {
   const [wakePaused, setWakePaused] = useState(false);
   const [screenShareOn, setScreenShareOn] = useState(false);
   const [clock, setClock] = useState<Date>(() => new Date());
+  const [mapMode, setMapMode] = useState<string | null>(null);
+  const [rippleKey, setRippleKey] = useState(0);
+  const [popoutContainer, setPopoutContainer] = useState<HTMLElement | null>(null);
+  const popoutWinRef = useRef<Window | null>(null);
+  const prevCamBeforeShareRef = useRef<boolean>(false);
 
   const historyRef = useRef<ChatMsg[]>([]);
   const micStreamRef = useRef<MediaStream | null>(null);
