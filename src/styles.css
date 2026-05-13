@@ -1320,7 +1320,9 @@
   pointer-events: none;
   opacity: 0;
 }
-.ai-core--rippling .ai-core__ripple {
+.ai-core--rippling .ai-core__ripple,
+.ai-core__ripple--fire,
+.ai-core--btn:active .ai-core__ripple {
   animation: orbRipple 0.7s ease-out;
 }
 @keyframes orbRipple {
