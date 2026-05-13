@@ -895,6 +895,59 @@ function Index() {
   const timeStr = clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   const dateStr = clock.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 
+  // Spark particle positions (deterministic ring scatter)
+  const sparks = useMemo(() => {
+    return Array.from({ length: 14 }).map((_, i) => {
+      const a = (i / 14) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
+      const r = 130 + (i % 3) * 14;
+      return {
+        sx: `${Math.cos(a) * r}px`,
+        sy: `${Math.sin(a) * r}px`,
+        delay: `${(i * 0.17) % 2.4}s`,
+      };
+    });
+  }, []);
+
+  // Pop-out (Float) mode via documentPictureInPicture
+  const openPopout = useCallback(async () => {
+    const dpip = (window as any).documentPictureInPicture;
+    if (!dpip?.requestWindow) {
+      setError("Float mode not supported in this browser.");
+      return;
+    }
+    try {
+      const win: Window = await dpip.requestWindow({ width: 280, height: 320 });
+      // Copy stylesheets
+      Array.from(document.styleSheets).forEach((ss) => {
+        try {
+          const css = Array.from((ss as CSSStyleSheet).cssRules).map((r) => r.cssText).join("");
+          const style = win.document.createElement("style");
+          style.textContent = css;
+          win.document.head.appendChild(style);
+        } catch {
+          if ((ss as any).href) {
+            const link = win.document.createElement("link");
+            link.rel = "stylesheet";
+            link.href = (ss as any).href;
+            win.document.head.appendChild(link);
+          }
+        }
+      });
+      win.document.body.style.margin = "0";
+      const container = win.document.createElement("div");
+      container.className = "ai-popout-stage";
+      win.document.body.appendChild(container);
+      popoutWinRef.current = win;
+      setPopoutContainer(container);
+      win.addEventListener("pagehide", () => {
+        popoutWinRef.current = null;
+        setPopoutContainer(null);
+      });
+    } catch {
+      setError("Failed to open Float window.");
+    }
+  }, [setError]);
+
   return (
     <main className="ai-stage">
       <canvas ref={canvasRef} className="ai-particles" />
@@ -902,8 +955,7 @@ function Index() {
       {/* Top HUD */}
       <header className="ai-hud-top">
         <div className="ai-brand">
-          <span className="ai-brand__dot" />
-          <span className="ai-brand__name">JARVIS</span>
+          <span className="ai-brand__name">J.A.R.V.I.S.</span>
           <div className="ai-clock" aria-label="Current time">
             <span className="ai-clock__time">{timeStr}</span>
             <span className="ai-clock__date">{dateStr}</span>
