@@ -485,6 +485,23 @@ function Index() {
     stopRecognition();
     pushHistory({ role: "user", content: text });
 
+    const mapOpen = text.match(MAP_OPEN_INTENT);
+    if (mapOpen) {
+      const loc = mapOpen[1].trim();
+      setMapMode(loc);
+      const reply = `Displaying map of ${loc}, Sir.`;
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      return;
+    }
+    if (MAP_CLOSE_INTENT.test(text)) {
+      setMapMode(null);
+      const reply = "Closing map, Sir.";
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      return;
+    }
+
     if (visionOn && VISION_INTENT.test(text)) {
       return runVisionTurn(text);
     }
