@@ -897,13 +897,13 @@ function Index() {
 
   // Spark particle positions (deterministic ring scatter)
   const sparks = useMemo(() => {
-    return Array.from({ length: 14 }).map((_, i) => {
-      const a = (i / 14) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
-      const r = 130 + (i % 3) * 14;
+    return Array.from({ length: 28 }).map((_, i) => {
+      const a = (i / 28) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
+      const r = 118 + (i % 4) * 9;
       return {
         sx: `${Math.cos(a) * r}px`,
         sy: `${Math.sin(a) * r}px`,
-        delay: `${(i * 0.17) % 2.4}s`,
+        delay: `${(i * 0.13) % 2.4}s`,
       };
     });
   }, []);
