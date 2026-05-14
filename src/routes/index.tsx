@@ -1129,6 +1129,7 @@ function Index() {
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
           <div key={rippleKey} className={`ai-core__ripple ${rippleKey ? "ai-core__ripple--fire" : ""}`} />
+          <div className="ai-core__aura" aria-hidden="true" />
           <div className="ai-core__sparks" aria-hidden="true">
             {sparks.map((s, i) => (
               <span
