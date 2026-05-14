@@ -897,13 +897,13 @@ function Index() {
 
   // Spark particle positions (deterministic ring scatter)
   const sparks = useMemo(() => {
-    return Array.from({ length: 14 }).map((_, i) => {
-      const a = (i / 14) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
-      const r = 130 + (i % 3) * 14;
+    return Array.from({ length: 28 }).map((_, i) => {
+      const a = (i / 28) * Math.PI * 2 + (i % 2 ? 0.18 : -0.12);
+      const r = 118 + (i % 4) * 9;
       return {
         sx: `${Math.cos(a) * r}px`,
         sy: `${Math.sin(a) * r}px`,
-        delay: `${(i * 0.17) % 2.4}s`,
+        delay: `${(i * 0.13) % 2.4}s`,
       };
     });
   }, []);
@@ -1062,15 +1062,14 @@ function Index() {
         className={`ai-orb-wrap ${mapMode ? "ai-orb-wrap--map" : ""}`}
         animate={mapMode ? { rotate: 360 } : { rotate: 0 }}
         transition={{ duration: 1.2, ease: "easeInOut" }}
+        transformTemplate={(_, generated) =>
+          mapMode
+            ? `scale(0.7) ${generated}`
+            : `translate(-50%, -50%) ${generated}`
+        }
       >
         <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
           <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
-            <line x1="0" y1="260" x2="520" y2="260" />
-            <line x1="0" y1="300" x2="500" y2="300" />
-            <line x1="0" y1="340" x2="540" y2="340" />
-            <line x1="680" y1="260" x2="1200" y2="260" />
-            <line x1="700" y1="300" x2="1200" y2="300" />
-            <line x1="660" y1="340" x2="1200" y2="340" />
             <line x1="0" y1="400" x2="460" y2="400" />
             <line x1="740" y1="220" x2="1200" y2="220" />
           </g>
@@ -1130,6 +1129,7 @@ function Index() {
           <div className="ai-core__inner" />
           <div className="ai-core__hot" />
           <div key={rippleKey} className={`ai-core__ripple ${rippleKey ? "ai-core__ripple--fire" : ""}`} />
+          <div className="ai-core__aura" aria-hidden="true" />
           <div className="ai-core__sparks" aria-hidden="true">
             {sparks.map((s, i) => (
               <span
