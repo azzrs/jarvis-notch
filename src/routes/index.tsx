@@ -39,7 +39,7 @@ export const Route = createFileRoute("/")({
 });
 
 const VISION_INTENT =
-  /(what (do|can) you see|what am i holding|describe (this|that|what)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang)/i;
+  /(what (do|can) you see|what am i holding|describe (this|that|what)|scan|recognize|identify|what is this|what's this|what are (these|those)|read (this|that|the)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang|pindai|kenali|identifikasi|baca (ini|itu))/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
 const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
@@ -107,6 +107,8 @@ function Index() {
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const geoRef = useRef<{ lat: number; lon: number } | null>(null);
   const errorTimerRef = useRef<number | null>(null);
+  const autoScanTimerRef = useRef<number | null>(null);
+  const lastScanResultRef = useRef<string>("");
 
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
@@ -546,6 +548,29 @@ function Index() {
       return runWeatherTurn(text);
     }
 
+    // When camera is on, attach a vision frame to the chat context so JARVIS
+    // can "see" what the camera shows even for general questions
+    if (visionOn) {
+      const cap = captureFrame();
+      if (cap) {
+        setStatus("thinking");
+        try {
+          const visionCtx: ChatMsg = {
+            role: "user",
+            content: `[VISION CONTEXT — live camera frame attached. The user is looking at something through their camera. Analyze the image if the question relates to what is visible, otherwise use it as supplementary context.]\nUser asked: "${text}"`,
+          };
+          const { reply } = await vision({
+            data: { prompt: visionCtx.content, imageBase64: cap.b64, mimeType: cap.mime },
+          });
+          pushHistory({ role: "assistant", content: reply });
+          await speak(reply);
+        } catch (e: any) {
+          setError(e?.message ?? "Vision unavailable");
+        }
+        return;
+      }
+    }
+
     setStatus("thinking");
     try {
       const { reply: aiReply } = await chat({ data: { messages: historyRef.current } });
@@ -852,6 +877,45 @@ function Index() {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ---------- Auto-scan when camera is on during session ----------
+  useEffect(() => {
+    if (autoScanTimerRef.current) {
+      clearInterval(autoScanTimerRef.current);
+      autoScanTimerRef.current = null;
+    }
+    if (!visionOn || !sessionActive || muted) return;
+
+    const SCAN_INTERVAL = 45000; // scan every 45s
+    autoScanTimerRef.current = window.setInterval(async () => {
+      if (!sessionRef.current || mutedRef.current || listeningRef.current) return;
+      const cap = captureFrame();
+      if (!cap) return;
+      try {
+        const { reply } = await vision({
+          data: {
+            prompt: "Briefly describe what you see in this camera frame. If the scene is similar to the last observation, just say 'Scene unchanged.' Otherwise, report what has changed or what is new. Keep it to 1-2 sentences.",
+            imageBase64: cap.b64,
+            mimeType: cap.mime,
+          },
+        });
+        if (reply && reply !== lastScanResultRef.current && !reply.toLowerCase().includes("scene unchanged")) {
+          lastScanResultRef.current = reply;
+          pushHistory({ role: "assistant", content: `[Auto-scan] ${reply}` });
+          await speak(reply);
+        }
+      } catch {
+        // silent fail for auto-scan
+      }
+    }, SCAN_INTERVAL);
+
+    return () => {
+      if (autoScanTimerRef.current) {
+        clearInterval(autoScanTimerRef.current);
+        autoScanTimerRef.current = null;
+      }
+    };
+  }, [visionOn, sessionActive, muted, captureFrame, vision, pushHistory, speak]);
 
   // ---------- Particles canvas ----------
   useEffect(() => {
@@ -1443,6 +1507,12 @@ function Index() {
               <div className="ai-pip__corner ai-pip__corner--bl" />
               <div className="ai-pip__corner ai-pip__corner--br" />
               <div className="ai-pip__scan" />
+              {status === "thinking" && visionOn && (
+                <div className="ai-pip__scanning">
+                  <span className="ai-pip__scanning-dot" />
+                  SCANNING
+                </div>
+              )}
               <div className="ai-pip__live"><span /> {screenShareOn ? "SCREEN" : "LIVE"}</div>
               <button
                 type="button"

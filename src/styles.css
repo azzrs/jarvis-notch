@@ -1094,6 +1094,34 @@
   background: #ff5b6e; box-shadow: 0 0 8px #ff5b6e;
   animation: blink 1.2s ease-in-out infinite;
 }
+.ai-pip__scanning {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.6rem;
+  letter-spacing: 0.3em;
+  color: #5affb0;
+  background: rgba(0, 40, 20, 0.7);
+  border: 1px solid rgba(120, 255, 180, 0.5);
+  border-radius: 999px;
+  animation: scanPulse 1.2s ease-in-out infinite;
+  z-index: 4;
+}
+.ai-pip__scanning-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #5affb0; box-shadow: 0 0 8px #5affb0;
+  animation: blink 0.8s ease-in-out infinite;
+}
+@keyframes scanPulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
 .ai-pip__close {
   position: absolute; top: 6px; right: 6px;
   width: 22px; height: 22px;
