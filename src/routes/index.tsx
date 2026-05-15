@@ -43,7 +43,10 @@ const VISION_INTENT =
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
 const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
-const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta)/i;
+const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta|map view)/i;
+const CAMERA_ON_INTENT = /(turn on|enable|activate|nyalakan|hidupkan)\s+(the\s+)?(camera|vision|kamera|video)/i;
+const CAMERA_OFF_INTENT = /(turn off|disable|deactivate|matikan|mati)\s+(the\s+)?(camera|vision|kamera|video)/i;
+const END_CHAT_INTENT = /(end|stop|close|terminate|akhiri|selesaikan)\s+(chat|session|conversation|sesi|percakapan)/i;
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -496,9 +499,43 @@ function Index() {
     }
     if (MAP_CLOSE_INTENT.test(text)) {
       setMapMode(null);
-      const reply = "Closing map, Sir.";
+      const reply = "Closing map view, Sir.";
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
+      return;
+    }
+
+    if (CAMERA_ON_INTENT.test(text)) {
+      if (!visionOn) {
+        toggleVision();
+        const reply = "Turning on camera, Sir.";
+        pushHistory({ role: "assistant", content: reply });
+        await speak(reply);
+      } else {
+        const reply = "Camera is already on, Sir.";
+        pushHistory({ role: "assistant", content: reply });
+        await speak(reply);
+      }
+      return;
+    }
+    if (CAMERA_OFF_INTENT.test(text)) {
+      if (visionOn) {
+        toggleVision();
+        const reply = "Turning off camera, Sir.";
+        pushHistory({ role: "assistant", content: reply });
+        await speak(reply);
+      } else {
+        const reply = "Camera is already off, Sir.";
+        pushHistory({ role: "assistant", content: reply });
+        await speak(reply);
+      }
+      return;
+    }
+    if (END_CHAT_INTENT.test(text)) {
+      const reply = "Ending session, Sir.";
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      endSession();
       return;
     }
 
@@ -517,7 +554,7 @@ function Index() {
     } catch (e: any) {
       setError(e?.message ?? "Error");
     }
-  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, visionOn, runVisionTurn, runWeatherTurn, setError]);
+  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, visionOn, runVisionTurn, runWeatherTurn, setError, toggleVision, endSession]);
 
   // ---------- Session control ----------
   const startSession = useCallback(async () => {
@@ -1068,27 +1105,6 @@ function Index() {
             : `translate(-50%, -50%) ${generated}`
         }
       >
-        <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
-          <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
-            <line x1="0" y1="400" x2="460" y2="400" />
-            <line x1="740" y1="220" x2="1200" y2="220" />
-          </g>
-          <g fill="rgba(160,220,255,0.9)">
-            {Array.from({ length: 14 }).map((_, i) => (
-              <circle key={`l-${i}`} cx={40 + i * 35} cy={i % 2 === 0 ? 260 : 340} r="1.5" />
-            ))}
-            {Array.from({ length: 14 }).map((_, i) => (
-              <circle key={`r-${i}`} cx={720 + i * 35} cy={i % 2 === 0 ? 300 : 220} r="1.5" />
-            ))}
-          </g>
-          <g fontFamily="JetBrains Mono, monospace" fill="rgba(170,225,255,0.85)" fontSize="10" letterSpacing="2">
-            <text x="760" y="200">SYS_STATUS: OPTIMAL</text>
-            <text x="760" y="214">SCAN_ACTIVE [00.0.2]</text>
-            <text x="40" y="430">JARVIS</text>
-            <text x="40" y="444" opacity="0.6">v1.0.7 // ONLINE</text>
-          </g>
-        </svg>
-
         <svg className="ai-ring ai-ring--1" viewBox="0 0 300 300">
           <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(120,200,255,0.5)" strokeWidth="1" />
           <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(160,220,255,0.95)" strokeWidth="1.4" strokeDasharray="50 380" />
@@ -1130,21 +1146,23 @@ function Index() {
           <div className="ai-core__hot" />
           <div key={rippleKey} className={`ai-core__ripple ${rippleKey ? "ai-core__ripple--fire" : ""}`} />
           <div className="ai-core__aura" aria-hidden="true" />
-          <div className="ai-core__sparks" aria-hidden="true">
-            {sparks.map((s, i) => (
-              <span
-                key={i}
-                className="ai-spark"
-                style={{
-                  ["--sx" as any]: s.sx,
-                  ["--sy" as any]: s.sy,
-                  animationDelay: s.delay,
-                }}
-              />
-            ))}
-          </div>
         </motion.button>
       </motion.div>
+
+      {/* Centered sparks — independent of orb */}
+      <div className="ai-sparks-center" aria-hidden="true">
+        {sparks.map((s, i) => (
+          <span
+            key={i}
+            className="ai-spark"
+            style={{
+              ["--sx" as any]: s.sx,
+              ["--sy" as any]: s.sy,
+              animationDelay: s.delay,
+            }}
+          />
+        ))}
+      </div>
 
       {/* Pop-out (Float) button */}
       <button

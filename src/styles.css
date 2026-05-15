@@ -220,17 +220,6 @@
   animation: blink 1.6s ease-in-out infinite;
 }
 
-/* HUD lines layer */
-.ai-hud-lines {
-  position: absolute;
-  top: 50%; left: 50%;
-  width: min(1200px, 95vw);
-  height: 600px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  filter: drop-shadow(0 0 4px rgba(100,200,255,0.4));
-}
-
 /* Orb wrapper */
 .ai-orb-wrap {
   position: absolute;
@@ -239,6 +228,8 @@
   width: 380px;
   height: 380px;
   transform: translate(-50%, -50%);
+  transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 10;
 }
 
 /* Rings */
@@ -1173,8 +1164,8 @@
 .ai-clock {
   display: inline-flex;
   flex-direction: column;
-  margin-left: 18px;
-  padding-left: 16px;
+  margin-left: 8px;
+  padding-left: 8px;
   border-left: 1px solid rgba(120, 200, 255, 0.25);
   font-family: "JetBrains Mono", monospace;
   line-height: 1.1;
@@ -1340,6 +1331,16 @@
 .ai-core--speaking .ai-core__inner { animation: spin 10s linear infinite; }
 
 /* ============ Spark particles around core ============ */
+.ai-sparks-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 380px;
+  height: 380px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 4;
+}
 .ai-core__sparks {
   position: absolute;
   inset: -20px;
@@ -1387,11 +1388,7 @@
   bottom: 4vh;
   right: 4vw;
   transform-origin: bottom right;
-  transition: top 0.6s, left 0.6s, bottom 0.6s, right 0.6s;
   z-index: 9;
-}
-.ai-orb-wrap {
-  transition: top 0.6s cubic-bezier(0.22, 1, 0.36, 1), left 0.6s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.6s cubic-bezier(0.22, 1, 0.36, 1), right 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ai-map-bg {
   position: absolute;
@@ -1399,12 +1396,23 @@
   z-index: 2;
   overflow: hidden;
   background: #000;
+  clip-path: circle(0% at 50% 50%);
+  animation: mapReveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes mapReveal {
+  0% { clip-path: circle(0% at 50% 50%); }
+  100% { clip-path: circle(75% at 50% 50%); }
 }
 .ai-map-bg iframe {
   width: 100%;
   height: 100%;
   border: 0;
   filter: invert(0.92) hue-rotate(180deg) saturate(0.7) brightness(0.95) contrast(1.1);
+  animation: mapFadeIn 1.2s ease-out;
+}
+@keyframes mapFadeIn {
+  0% { opacity: 0; transform: scale(1.05); }
+  100% { opacity: 1; transform: scale(1); }
 }
 .ai-map-bg::after {
   content: "";
@@ -1412,6 +1420,11 @@
   inset: 0;
   pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 40%, rgba(0,8,20,0.55) 100%);
+  animation: mapVignetteIn 1s ease-out;
+}
+@keyframes mapVignetteIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 .ai-map-close {
   position: absolute;
