@@ -72,18 +72,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "J.A.R.V.I.S" },
-      { name: "description", content: "J.A.R.V.I.S. is an AI assistant that listens, speaks, and visually analyzes." },
+      { title: "Lovable App" },
+      { name: "description", content: "Lovable Generated Project" },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "J.A.R.V.I.S" },
-      { property: "og:description", content: "J.A.R.V.I.S. is an AI assistant that listens, speaks, and visually analyzes." },
+      { property: "og:title", content: "Lovable App" },
+      { property: "og:description", content: "Lovable Generated Project" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@Lovable" },
-      { name: "twitter:title", content: "J.A.R.V.I.S" },
-      { name: "twitter:description", content: "J.A.R.V.I.S. is an AI assistant that listens, speaks, and visually analyzes." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/20d33240-909f-46db-8ce9-044a7e364023/id-preview-6d0eecd3--5bb5765a-f516-4eb9-8acb-5e699a47888c.lovable.app-1778866489898.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/20d33240-909f-46db-8ce9-044a7e364023/id-preview-6d0eecd3--5bb5765a-f516-4eb9-8acb-5e699a47888c.lovable.app-1778866489898.png" },
     ],
     links: [
       {

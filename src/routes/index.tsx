@@ -39,14 +39,11 @@ export const Route = createFileRoute("/")({
 });
 
 const VISION_INTENT =
-  /(what (do|can) you see|what am i holding|describe (this|that|what)|scan|recognize|identify|what is this|what's this|what are (these|those)|read (this|that|the)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang|pindai|kenali|identifikasi|baca (ini|itu))/i;
+  /(what (do|can) you see|what am i holding|describe (this|that|what)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang)/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
 const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
-const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta|map view)/i;
-const CAMERA_ON_INTENT = /(turn on|enable|activate|nyalakan|hidupkan)\s+(the\s+)?(camera|vision|kamera|video)/i;
-const CAMERA_OFF_INTENT = /(turn off|disable|deactivate|matikan|mati)\s+(the\s+)?(camera|vision|kamera|video)/i;
-const END_CHAT_INTENT = /(end|stop|close|terminate|akhiri|selesaikan)\s+(chat|session|conversation|sesi|percakapan)/i;
+const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta)/i;
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -107,8 +104,6 @@ function Index() {
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const geoRef = useRef<{ lat: number; lon: number } | null>(null);
   const errorTimerRef = useRef<number | null>(null);
-  const autoScanTimerRef = useRef<number | null>(null);
-  const lastScanResultRef = useRef<string>("");
 
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
@@ -501,43 +496,9 @@ function Index() {
     }
     if (MAP_CLOSE_INTENT.test(text)) {
       setMapMode(null);
-      const reply = "Closing map view, Sir.";
+      const reply = "Closing map, Sir.";
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
-      return;
-    }
-
-    if (CAMERA_ON_INTENT.test(text)) {
-      if (!visionOn) {
-        toggleVision();
-        const reply = "Turning on camera, Sir.";
-        pushHistory({ role: "assistant", content: reply });
-        await speak(reply);
-      } else {
-        const reply = "Camera is already on, Sir.";
-        pushHistory({ role: "assistant", content: reply });
-        await speak(reply);
-      }
-      return;
-    }
-    if (CAMERA_OFF_INTENT.test(text)) {
-      if (visionOn) {
-        toggleVision();
-        const reply = "Turning off camera, Sir.";
-        pushHistory({ role: "assistant", content: reply });
-        await speak(reply);
-      } else {
-        const reply = "Camera is already off, Sir.";
-        pushHistory({ role: "assistant", content: reply });
-        await speak(reply);
-      }
-      return;
-    }
-    if (END_CHAT_INTENT.test(text)) {
-      const reply = "Ending session, Sir.";
-      pushHistory({ role: "assistant", content: reply });
-      await speak(reply);
-      endSession();
       return;
     }
 
@@ -548,29 +509,6 @@ function Index() {
       return runWeatherTurn(text);
     }
 
-    // When camera is on, attach a vision frame to the chat context so JARVIS
-    // can "see" what the camera shows even for general questions
-    if (visionOn) {
-      const cap = captureFrame();
-      if (cap) {
-        setStatus("thinking");
-        try {
-          const visionCtx: ChatMsg = {
-            role: "user",
-            content: `[VISION CONTEXT — live camera frame attached. The user is looking at something through their camera. Analyze the image if the question relates to what is visible, otherwise use it as supplementary context.]\nUser asked: "${text}"`,
-          };
-          const { reply } = await vision({
-            data: { prompt: visionCtx.content, imageBase64: cap.b64, mimeType: cap.mime },
-          });
-          pushHistory({ role: "assistant", content: reply });
-          await speak(reply);
-        } catch (e: any) {
-          setError(e?.message ?? "Vision unavailable");
-        }
-        return;
-      }
-    }
-
     setStatus("thinking");
     try {
       const { reply: aiReply } = await chat({ data: { messages: historyRef.current } });
@@ -579,7 +517,7 @@ function Index() {
     } catch (e: any) {
       setError(e?.message ?? "Error");
     }
-  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, visionOn, runVisionTurn, runWeatherTurn, setError, toggleVision, endSession]);
+  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, visionOn, runVisionTurn, runWeatherTurn, setError]);
 
   // ---------- Session control ----------
   const startSession = useCallback(async () => {
@@ -878,45 +816,6 @@ function Index() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---------- Auto-scan when camera is on during session ----------
-  useEffect(() => {
-    if (autoScanTimerRef.current) {
-      clearInterval(autoScanTimerRef.current);
-      autoScanTimerRef.current = null;
-    }
-    if (!visionOn || !sessionActive || muted) return;
-
-    const SCAN_INTERVAL = 45000; // scan every 45s
-    autoScanTimerRef.current = window.setInterval(async () => {
-      if (!sessionRef.current || mutedRef.current || listeningRef.current) return;
-      const cap = captureFrame();
-      if (!cap) return;
-      try {
-        const { reply } = await vision({
-          data: {
-            prompt: "Briefly describe what you see in this camera frame. If the scene is similar to the last observation, just say 'Scene unchanged.' Otherwise, report what has changed or what is new. Keep it to 1-2 sentences.",
-            imageBase64: cap.b64,
-            mimeType: cap.mime,
-          },
-        });
-        if (reply && reply !== lastScanResultRef.current && !reply.toLowerCase().includes("scene unchanged")) {
-          lastScanResultRef.current = reply;
-          pushHistory({ role: "assistant", content: `[Auto-scan] ${reply}` });
-          await speak(reply);
-        }
-      } catch {
-        // silent fail for auto-scan
-      }
-    }, SCAN_INTERVAL);
-
-    return () => {
-      if (autoScanTimerRef.current) {
-        clearInterval(autoScanTimerRef.current);
-        autoScanTimerRef.current = null;
-      }
-    };
-  }, [visionOn, sessionActive, muted, captureFrame, vision, pushHistory, speak]);
-
   // ---------- Particles canvas ----------
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1169,6 +1068,27 @@ function Index() {
             : `translate(-50%, -50%) ${generated}`
         }
       >
+        <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
+          <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
+            <line x1="0" y1="400" x2="460" y2="400" />
+            <line x1="740" y1="220" x2="1200" y2="220" />
+          </g>
+          <g fill="rgba(160,220,255,0.9)">
+            {Array.from({ length: 14 }).map((_, i) => (
+              <circle key={`l-${i}`} cx={40 + i * 35} cy={i % 2 === 0 ? 260 : 340} r="1.5" />
+            ))}
+            {Array.from({ length: 14 }).map((_, i) => (
+              <circle key={`r-${i}`} cx={720 + i * 35} cy={i % 2 === 0 ? 300 : 220} r="1.5" />
+            ))}
+          </g>
+          <g fontFamily="JetBrains Mono, monospace" fill="rgba(170,225,255,0.85)" fontSize="10" letterSpacing="2">
+            <text x="760" y="200">SYS_STATUS: OPTIMAL</text>
+            <text x="760" y="214">SCAN_ACTIVE [00.0.2]</text>
+            <text x="40" y="430">JARVIS</text>
+            <text x="40" y="444" opacity="0.6">v1.0.7 // ONLINE</text>
+          </g>
+        </svg>
+
         <svg className="ai-ring ai-ring--1" viewBox="0 0 300 300">
           <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(120,200,255,0.5)" strokeWidth="1" />
           <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(160,220,255,0.95)" strokeWidth="1.4" strokeDasharray="50 380" />
@@ -1210,23 +1130,21 @@ function Index() {
           <div className="ai-core__hot" />
           <div key={rippleKey} className={`ai-core__ripple ${rippleKey ? "ai-core__ripple--fire" : ""}`} />
           <div className="ai-core__aura" aria-hidden="true" />
+          <div className="ai-core__sparks" aria-hidden="true">
+            {sparks.map((s, i) => (
+              <span
+                key={i}
+                className="ai-spark"
+                style={{
+                  ["--sx" as any]: s.sx,
+                  ["--sy" as any]: s.sy,
+                  animationDelay: s.delay,
+                }}
+              />
+            ))}
+          </div>
         </motion.button>
       </motion.div>
-
-      {/* Centered sparks — independent of orb */}
-      <div className="ai-sparks-center" aria-hidden="true">
-        {sparks.map((s, i) => (
-          <span
-            key={i}
-            className="ai-spark"
-            style={{
-              ["--sx" as any]: s.sx,
-              ["--sy" as any]: s.sy,
-              animationDelay: s.delay,
-            }}
-          />
-        ))}
-      </div>
 
       {/* Pop-out (Float) button */}
       <button
@@ -1507,12 +1425,6 @@ function Index() {
               <div className="ai-pip__corner ai-pip__corner--bl" />
               <div className="ai-pip__corner ai-pip__corner--br" />
               <div className="ai-pip__scan" />
-              {status === "thinking" && visionOn && (
-                <div className="ai-pip__scanning">
-                  <span className="ai-pip__scanning-dot" />
-                  SCANNING
-                </div>
-              )}
               <div className="ai-pip__live"><span /> {screenShareOn ? "SCREEN" : "LIVE"}</div>
               <button
                 type="button"
