@@ -638,6 +638,10 @@ function Index() {
     setTimeout(() => startWakeRecognition(), 200);
   }, [clearSilenceTimer, stopRecognition, stopPulse, startWakeRecognition]);
 
+  // Stable ref so handleTranscript can trigger endSession without circular deps
+  const endSessionRef = useRef(endSession);
+  useEffect(() => { endSessionRef.current = endSession; }, [endSession]);
+
   const toggleMute = useCallback(() => {
     setMuted((m) => {
       const next = !m;
