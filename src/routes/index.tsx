@@ -295,6 +295,7 @@ function Index() {
       // Mic perms revoked etc. → soft error, do not block
     };
     rec.onend = () => {
+      wakeRecognitionRef.current = null;
       // auto-restart
       if (!sessionRef.current && !mutedRef.current && !wakePausedRef.current) {
         setTimeout(() => startWakeRecognition(), 400);
