@@ -39,11 +39,13 @@ export const Route = createFileRoute("/")({
 });
 
 const VISION_INTENT =
-  /(what (do|can) you see|what am i holding|describe (this|that|what)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang)/i;
+  /(what (do|can) you see|what am i holding|describe (this|that|what)|how many fingers|what number|what is this|identify (this|that)|count (the|my)|apa (yang )?(kamu|lo|lu) lihat|apa ini|ini apa|apa yang (aku|saya) pegang|angka berapa|berapa (jari|ini)|benda apa|lihat ini|coba lihat|tunjukkan apa)/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
 const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
 const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta)/i;
+const END_CALL_INTENT = /\b(end (call|session)|that'?s all|sudah cukup|selesai|akhiri sesi|tutup sesi|stop session)\b/i;
+const ID_LANG_HINT = /[áéíóú]|(\b(apa|ini|itu|saya|kamu|tolong|berapa|jari|benda|lihat|halo|hai|cuaca|hujan|suhu)\b)/i;
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
