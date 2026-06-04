@@ -442,36 +442,66 @@ function Index() {
   }, [chat, pushHistory, speak, weatherFn, setError]);
 
   // ---------- Vision ----------
-  const captureFrame = useCallback((): { b64: string; mime: string } | null => {
-    const v = videoElRef.current;
-    if (!v || !videoStreamRef.current) return null;
-    const w = 720;
-    const ratio = v.videoHeight / Math.max(v.videoWidth, 1);
-    const h = Math.round(w * (ratio || 0.75));
-    if (!captureCanvasRef.current) captureCanvasRef.current = document.createElement("canvas");
-    const c = captureCanvasRef.current;
-    c.width = w;
-    c.height = h;
-    const cx = c.getContext("2d");
-    if (!cx) return null;
-    cx.drawImage(v, 0, 0, w, h);
-    const dataUrl = c.toDataURL("image/jpeg", 0.7);
-    const b64 = dataUrl.split(",")[1] || "";
-    return { b64, mime: "image/jpeg" };
+  const captureFrame = useCallback(async (): Promise<{ b64: string; mime: string } | null> => {
+    // Wait for video element + stream + non-zero dimensions (up to ~1.5s)
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const v = videoElRef.current;
+      const stream = videoStreamRef.current;
+      if (v && stream && v.videoWidth > 0 && v.videoHeight > 0 && v.readyState >= 2) {
+        const w = 720;
+        const ratio = v.videoHeight / Math.max(v.videoWidth, 1);
+        const h = Math.round(w * (ratio || 0.75));
+        if (!captureCanvasRef.current) captureCanvasRef.current = document.createElement("canvas");
+        const c = captureCanvasRef.current;
+        c.width = w;
+        c.height = h;
+        const cx = c.getContext("2d");
+        if (!cx) return null;
+        cx.drawImage(v, 0, 0, w, h);
+        const dataUrl = c.toDataURL("image/jpeg", 0.7);
+        const b64 = dataUrl.split(",")[1] || "";
+        return { b64, mime: "image/jpeg" };
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return null;
   }, []);
 
   const runVisionTurn = useCallback(async (userText: string) => {
     setStatus("thinking");
-    const cap = captureFrame();
+    // Auto-enable camera if needed
+    if (!videoStreamRef.current) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        videoStreamRef.current = stream;
+        setVisionOn(true);
+        // Wait one tick so the <video> element mounts & binds the stream
+        await new Promise((r) => setTimeout(r, 80));
+        if (videoElRef.current) {
+          videoElRef.current.srcObject = stream;
+          await videoElRef.current.play().catch(() => {});
+        }
+      } catch {
+        const reply = "Vision mode requires camera access, Sir. Please allow the camera.";
+        pushHistory({ role: "assistant", content: reply });
+        await speak(reply);
+        return;
+      }
+    }
+    const cap = await captureFrame();
     if (!cap) {
-      const reply = "Vision mode is offline, Sir. Please enable the camera first.";
+      const reply = "I couldn't capture a frame from the camera, Sir.";
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
       return;
     }
     try {
+      const isId = ID_LANG_HINT.test(userText);
+      const prompt = isId
+        ? `Jawab dalam Bahasa Indonesia singkat dan tepat (1-2 kalimat). Pertanyaan: ${userText}`
+        : userText;
       const { reply } = await vision({
-        data: { prompt: userText, imageBase64: cap.b64, mimeType: cap.mime },
+        data: { prompt, imageBase64: cap.b64, mimeType: cap.mime },
       });
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
