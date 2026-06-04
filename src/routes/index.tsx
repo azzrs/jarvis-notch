@@ -39,11 +39,13 @@ export const Route = createFileRoute("/")({
 });
 
 const VISION_INTENT =
-  /(what (do|can) you see|what am i holding|describe (this|that|what)|apa (yang )?(kamu|lo|lu) lihat|apa ini|apa yang aku pegang)/i;
+  /(what (do|can) you see|what am i holding|describe (this|that|what)|how many fingers|what number|what is this|identify (this|that)|count (the|my)|apa (yang )?(kamu|lo|lu) lihat|apa ini|ini apa|apa yang (aku|saya) pegang|angka berapa|berapa (jari|ini)|benda apa|lihat ini|coba lihat|tunjukkan apa)/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
 const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
 const MAP_CLOSE_INTENT = /(close|hide|tutup)\s+(map|peta)/i;
+const END_CALL_INTENT = /\b(end (call|session)|that'?s all|sudah cukup|selesai|akhiri sesi|tutup sesi|stop session)\b/i;
+const ID_LANG_HINT = /[áéíóú]|(\b(apa|ini|itu|saya|kamu|tolong|berapa|jari|benda|lihat|halo|hai|cuaca|hujan|suhu)\b)/i;
 
 function Index() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -293,6 +295,7 @@ function Index() {
       // Mic perms revoked etc. → soft error, do not block
     };
     rec.onend = () => {
+      wakeRecognitionRef.current = null;
       // auto-restart
       if (!sessionRef.current && !mutedRef.current && !wakePausedRef.current) {
         setTimeout(() => startWakeRecognition(), 400);
@@ -440,36 +443,66 @@ function Index() {
   }, [chat, pushHistory, speak, weatherFn, setError]);
 
   // ---------- Vision ----------
-  const captureFrame = useCallback((): { b64: string; mime: string } | null => {
-    const v = videoElRef.current;
-    if (!v || !videoStreamRef.current) return null;
-    const w = 720;
-    const ratio = v.videoHeight / Math.max(v.videoWidth, 1);
-    const h = Math.round(w * (ratio || 0.75));
-    if (!captureCanvasRef.current) captureCanvasRef.current = document.createElement("canvas");
-    const c = captureCanvasRef.current;
-    c.width = w;
-    c.height = h;
-    const cx = c.getContext("2d");
-    if (!cx) return null;
-    cx.drawImage(v, 0, 0, w, h);
-    const dataUrl = c.toDataURL("image/jpeg", 0.7);
-    const b64 = dataUrl.split(",")[1] || "";
-    return { b64, mime: "image/jpeg" };
+  const captureFrame = useCallback(async (): Promise<{ b64: string; mime: string } | null> => {
+    // Wait for video element + stream + non-zero dimensions (up to ~1.5s)
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const v = videoElRef.current;
+      const stream = videoStreamRef.current;
+      if (v && stream && v.videoWidth > 0 && v.videoHeight > 0 && v.readyState >= 2) {
+        const w = 720;
+        const ratio = v.videoHeight / Math.max(v.videoWidth, 1);
+        const h = Math.round(w * (ratio || 0.75));
+        if (!captureCanvasRef.current) captureCanvasRef.current = document.createElement("canvas");
+        const c = captureCanvasRef.current;
+        c.width = w;
+        c.height = h;
+        const cx = c.getContext("2d");
+        if (!cx) return null;
+        cx.drawImage(v, 0, 0, w, h);
+        const dataUrl = c.toDataURL("image/jpeg", 0.7);
+        const b64 = dataUrl.split(",")[1] || "";
+        return { b64, mime: "image/jpeg" };
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return null;
   }, []);
 
   const runVisionTurn = useCallback(async (userText: string) => {
     setStatus("thinking");
-    const cap = captureFrame();
+    // Auto-enable camera if needed
+    if (!videoStreamRef.current) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        videoStreamRef.current = stream;
+        setVisionOn(true);
+        // Wait one tick so the <video> element mounts & binds the stream
+        await new Promise((r) => setTimeout(r, 80));
+        if (videoElRef.current) {
+          videoElRef.current.srcObject = stream;
+          await videoElRef.current.play().catch(() => {});
+        }
+      } catch {
+        const reply = "Vision mode requires camera access, Sir. Please allow the camera.";
+        pushHistory({ role: "assistant", content: reply });
+        await speak(reply);
+        return;
+      }
+    }
+    const cap = await captureFrame();
     if (!cap) {
-      const reply = "Vision mode is offline, Sir. Please enable the camera first.";
+      const reply = "I couldn't capture a frame from the camera, Sir.";
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
       return;
     }
     try {
+      const isId = ID_LANG_HINT.test(userText);
+      const prompt = isId
+        ? `Jawab dalam Bahasa Indonesia singkat dan tepat (1-2 kalimat). Pertanyaan: ${userText}`
+        : userText;
       const { reply } = await vision({
-        data: { prompt: userText, imageBase64: cap.b64, mimeType: cap.mime },
+        data: { prompt, imageBase64: cap.b64, mimeType: cap.mime },
       });
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
@@ -484,6 +517,14 @@ function Index() {
     listeningRef.current = false;
     stopRecognition();
     pushHistory({ role: "user", content: text });
+
+    if (END_CALL_INTENT.test(text)) {
+      const reply = "Ending session, Sir.";
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      endSessionRef.current?.();
+      return;
+    }
 
     const mapOpen = text.match(MAP_OPEN_INTENT);
     if (mapOpen) {
@@ -502,7 +543,7 @@ function Index() {
       return;
     }
 
-    if (visionOn && VISION_INTENT.test(text)) {
+    if (VISION_INTENT.test(text)) {
       return runVisionTurn(text);
     }
     if (WEATHER_INTENT.test(text)) {
@@ -517,7 +558,7 @@ function Index() {
     } catch (e: any) {
       setError(e?.message ?? "Error");
     }
-  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, visionOn, runVisionTurn, runWeatherTurn, setError]);
+  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, runVisionTurn, runWeatherTurn, setError]);
 
   // ---------- Session control ----------
   const startSession = useCallback(async () => {
@@ -597,6 +638,10 @@ function Index() {
     setStatus("idle");
     setTimeout(() => startWakeRecognition(), 200);
   }, [clearSilenceTimer, stopRecognition, stopPulse, startWakeRecognition]);
+
+  // Stable ref so handleTranscript can trigger endSession without circular deps
+  const endSessionRef = useRef(endSession);
+  useEffect(() => { endSessionRef.current = endSession; }, [endSession]);
 
   const toggleMute = useCallback(() => {
     setMuted((m) => {
@@ -795,7 +840,7 @@ function Index() {
     };
   }, [status, sessionActive, muted]);
 
-  // ---------- Mount: wake word + geo ----------
+  // ---------- Mount: wake word + geo + watchdog ----------
   useEffect(() => {
     (async () => {
       try {
@@ -807,7 +852,19 @@ function Index() {
         setStatus("idle");
       }
     })();
+    // Watchdog: every 8s ensure wake recognizer is alive when not in session
+    const watchdog = window.setInterval(() => {
+      if (
+        !sessionRef.current &&
+        !mutedRef.current &&
+        !wakePausedRef.current &&
+        !wakeRecognitionRef.current
+      ) {
+        startWakeRecognition();
+      }
+    }, 8000);
     return () => {
+      window.clearInterval(watchdog);
       stopWakeRecognition();
       stopRecognition();
       videoStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -1124,6 +1181,7 @@ function Index() {
           animate={{ scale: status === "speaking" ? 1 + orbPulse * 0.12 : 1 }}
           whileTap={{ scale: 0.92 }}
           transition={{ type: "spring", stiffness: 220, damping: 18 }}
+          transformTemplate={(_, t) => `translate(-50%, -50%) ${t}`}
         >
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
