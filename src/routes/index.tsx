@@ -839,7 +839,7 @@ function Index() {
     };
   }, [status, sessionActive, muted]);
 
-  // ---------- Mount: wake word + geo ----------
+  // ---------- Mount: wake word + geo + watchdog ----------
   useEffect(() => {
     (async () => {
       try {
@@ -851,7 +851,19 @@ function Index() {
         setStatus("idle");
       }
     })();
+    // Watchdog: every 8s ensure wake recognizer is alive when not in session
+    const watchdog = window.setInterval(() => {
+      if (
+        !sessionRef.current &&
+        !mutedRef.current &&
+        !wakePausedRef.current &&
+        !wakeRecognitionRef.current
+      ) {
+        startWakeRecognition();
+      }
+    }, 8000);
     return () => {
+      window.clearInterval(watchdog);
       stopWakeRecognition();
       stopRecognition();
       videoStreamRef.current?.getTracks().forEach((t) => t.stop());
