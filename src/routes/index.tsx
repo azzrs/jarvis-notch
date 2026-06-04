@@ -1168,6 +1168,7 @@ function Index() {
           animate={{ scale: status === "speaking" ? 1 + orbPulse * 0.12 : 1 }}
           whileTap={{ scale: 0.92 }}
           transition={{ type: "spring", stiffness: 220, damping: 18 }}
+          transformTemplate={(_, t) => `translate(-50%, -50%) ${t}`}
         >
           <div className="ai-core__glow" />
           <div className="ai-core__inner" />
