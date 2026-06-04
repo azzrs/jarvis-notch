@@ -517,6 +517,14 @@ function Index() {
     stopRecognition();
     pushHistory({ role: "user", content: text });
 
+    if (END_CALL_INTENT.test(text)) {
+      const reply = "Ending session, Sir.";
+      pushHistory({ role: "assistant", content: reply });
+      await speak(reply);
+      endSessionRef.current?.();
+      return;
+    }
+
     const mapOpen = text.match(MAP_OPEN_INTENT);
     if (mapOpen) {
       const loc = mapOpen[1].trim();
@@ -534,7 +542,7 @@ function Index() {
       return;
     }
 
-    if (visionOn && VISION_INTENT.test(text)) {
+    if (VISION_INTENT.test(text)) {
       return runVisionTurn(text);
     }
     if (WEATHER_INTENT.test(text)) {
@@ -549,7 +557,7 @@ function Index() {
     } catch (e: any) {
       setError(e?.message ?? "Error");
     }
-  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, visionOn, runVisionTurn, runWeatherTurn, setError]);
+  }, [chat, speak, clearSilenceTimer, stopRecognition, pushHistory, runVisionTurn, runWeatherTurn, setError]);
 
   // ---------- Session control ----------
   const startSession = useCallback(async () => {
