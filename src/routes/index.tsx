@@ -303,7 +303,7 @@ function Index() {
     };
     wakeRecognitionRef.current = rec;
     try { rec.start(); } catch { /* already running */ }
-    if (!sessionRef.current) setStatus((s) => (s === "error" ? s : "armed"));
+    if (!sessionRef.current) setStatus((s) => (s === "error" || s === "paused" ? s : "armed"));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopWakeRecognition]);
 
