@@ -39,7 +39,9 @@ export const Route = createFileRoute("/")({
 });
 
 const VISION_INTENT =
-  /(what (do|can) you see|what am i holding|describe (this|that|what)|how many fingers|what number|what is this|identify (this|that)|count (the|my)|apa (yang )?(kamu|lo|lu) lihat|apa ini|ini apa|apa yang (aku|saya) pegang|angka berapa|berapa (jari|ini)|benda apa|lihat ini|coba lihat|tunjukkan apa)/i;
+  /(what (do|can) you see|what am i holding|describe (this|that|what)|how many fingers|what number|what is this|identify (this|that)|count (the|my)|apa (yang )?(kamu|lo|lu) lihat|apa ini|ini apa|apa yang (aku|saya) pegang|angka berapa|berapa (jari|ini)|benda apa|lihat ini|coba lihat|tunjukkan apa|baca angka|read (the )?number|jumlah jari)/i;
+const FINGER_INTENT = /(berapa jari|how many fingers|jumlah jari|count (my|the) fingers)/i;
+const NUMBER_INTENT = /(angka berapa|what number|baca angka|read (the )?number)/i;
 const WEATHER_INTENT =
   /(weather|forecast|temperature|how (hot|cold|warm)|cuaca|hujan|suhu|panas|dingin)/i;
 const MAP_OPEN_INTENT = /(?:show me|tampilkan|buka|open)\s+(?:a\s+)?(?:map|peta)\s+(?:of|untuk|dari)\s+([^\.\?!]+)/i;
