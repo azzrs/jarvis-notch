@@ -500,11 +500,17 @@ function Index() {
     }
     try {
       const isId = ID_LANG_HINT.test(userText);
+      const mode: "count_fingers" | "read_number" | undefined =
+        FINGER_INTENT.test(userText)
+          ? "count_fingers"
+          : NUMBER_INTENT.test(userText)
+            ? "read_number"
+            : undefined;
       const prompt = isId
-        ? `Jawab dalam Bahasa Indonesia singkat dan tepat (1-2 kalimat). Pertanyaan: ${userText}`
+        ? `Jawab dalam Bahasa Indonesia singkat dan tepat. Pertanyaan: ${userText}`
         : userText;
       const { reply } = await vision({
-        data: { prompt, imageBase64: cap.b64, mimeType: cap.mime },
+        data: { prompt, imageBase64: cap.b64, mimeType: cap.mime, mode },
       });
       pushHistory({ role: "assistant", content: reply });
       await speak(reply);
