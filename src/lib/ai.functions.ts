@@ -133,6 +133,7 @@ const visionSchema = z.object({
   prompt: z.string().min(1).max(2000),
   imageBase64: z.string().min(10),
   mimeType: z.string().optional(),
+  mode: z.enum(["general", "count_fingers", "read_number"]).optional(),
 });
 
 export const analyzeVision = createServerFn({ method: "POST" })
@@ -141,8 +142,15 @@ export const analyzeVision = createServerFn({ method: "POST" })
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
 
-    const systemInstruction =
-      "You are JARVIS, a sleek high-tech AI assistant analyzing what you see through the user's camera. Reply briefly (1-3 sentences) in the same language the user speaks. Be specific and confident.";
+    const baseInstruction =
+      "You are JARVIS, a sleek high-tech AI assistant analyzing what you see through the user's camera. Reply briefly (1-2 sentences) in the same language the user speaks. Be specific and confident.";
+    const modeInstruction =
+      data.mode === "count_fingers"
+        ? " TASK: Count the number of clearly extended human fingers visible in the frame. Reply with ONLY the integer (e.g. '2'). If a hand is shown but no extended fingers, say '0'. If no hand is visible, say 'tidak ada tangan terlihat'."
+        : data.mode === "read_number"
+          ? " TASK: Perform OCR on the image and read the digits/number visible. Reply with ONLY the number (digits), no extra words. If multiple, pick the most prominent. If unreadable, say 'tidak terbaca'."
+          : "";
+    const systemInstruction = baseInstruction + modeInstruction;
 
     const model = "gemini-2.5-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
