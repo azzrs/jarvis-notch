@@ -1,63 +1,65 @@
-# Fixes: Orb Centering, Always-On Wake Word, Reliable Vision
+# Fixes & Enhancements
 
-## 1. Orb stays dead-center in every state
+## 1. Auto-standby: orb locked dead-center, always listening
 
-**Root cause:** The `.ai-core` button is a `motion.button` with `animate={{ scale: ... }}` and `whileTap={{ scale: 0.92 }}`. Framer Motion writes an inline `transform: translateX/Y(...) scale(...)` style that **overrides** the CSS `transform: translate(-50%, -50%)` used to center the button inside `.ai-orb-wrap`. The same happens in the `coreTalk` keyframe (animation transform also wins over CSS transform). Result: when status changes to `speaking`/`thinking`, the orb visibly shifts off-center / "falls".
+**`src/routes/index.tsx`**
+- After every `speak()` resolves outside a session, ensure `startWakeRecognition()` runs (already true via `endSession`, but also re-arm after error states and after `pauseConversation`).
+- In `pauseConversation`, keep wake recognizer **alive** silently so JARVIS still hears "JARVIS" but does not greet again (status stays `paused`).
+- Bug: `startWakeRecognition` line 306 unconditionally sets status to `"armed"`, which **overwrites `"paused"`** a few seconds after the user clicks Pause, making it look like the session auto-ended. Fix: skip the status write when current status is `"paused"` (and when in session).
 
-**Fix in `src/routes/index.tsx`:**
+**`src/styles.css`**
+- Add `will-change: transform; contain: layout;` on `.ai-orb-wrap` so reflows from sibling HUD/map elements cannot shift the orb.
+- Confirm no other rule sets `transform` on `.ai-core` outside the `translate(-50%, -50%) …` template already used by Framer Motion.
 
-- Add a `transformTemplate` to the `.ai-core` `motion.button` that always prepends `translate(-50%, -50%)`:
-  ```tsx
-  transformTemplate={(_, t) => `translate(-50%, -50%) ${t}`}
-  ```
-- Remove the conflicting `coreTalk` CSS animation from `.ai-core--speaking` (scale is already driven by Framer Motion via `orbPulse`).
+## 2. Map mode — split the shrink animation
 
-**Fix in `src/styles.css`:**
+Currently `.ai-orb-wrap` contains the HUD `<svg class="ai-hud-lines">` (lines + status text), the three rings, and the core button. In map mode the whole wrap scales 0.7 and moves to the bottom-right, so the HUD text/lines shrink with it.
 
-- Drop `.ai-core--speaking { animation: coreTalk ... }` (lines 434, 437–440) so no keyframe rewrites `transform`.
-- Keep `.ai-core--btn:active` translate rule but ensure it stays consistent: `transform: translate(-50%, -50%) scale(0.92)` (already correct).
-- Also make `.ai-mic-ring` use the same centering origin (already correct, no change).
+**`src/routes/index.tsx`**
+- Move the `<svg class="ai-hud-lines">` block (lines 1128–1147) **out** of `.ai-orb-wrap` into a sibling `<div class="ai-hud-decor">` rendered at the page root (fixed, full viewport, pointer-events: none).
+- Split the HUD into two groups inside that SVG: left group (lines + JARVIS label + dots near the left edge) and right group (lines + SYS_STATUS text + dots near the right edge). Wrap each in `<g class="ai-hud-decor__left">` / `right` so CSS can translate them.
+- Keep the three `.ai-ring` SVGs and the `.ai-core` button inside `.ai-orb-wrap` — these are what shrinks to the corner.
 
-## 2. Always-on wake word ("JARVIS" / "Hey JARVIS")
+**`src/styles.css`**
+- New `.ai-hud-decor` overlay; `.ai-hud-decor__left/right` get `transition: transform 0.6s cubic-bezier(0.22,1,0.36,1)`.
+- When map mode is on (toggle a `body.map-on` class or pass a prop), translate left group to `translateX(-30%)` and right group to `translateX(30%)` so they slide out toward the screen edges; opacity reduced to ~0.5.
+- Keep existing `.ai-orb-wrap--map` shrink + corner move for the orb+rings.
 
-Wake recognizer already auto-restarts on `onend`, but only when no session is active. The user wants JARVIS to **always** be listening for the wake word — including after a reply finishes, after the conversation pauses, or after `endSession`.
+## 3. Greeting only on first activation; pause stays paused
 
-**Changes in `src/routes/index.tsx`:**
+- `greetedRef` is already gated to fire only once per page load. Verify the greeting actually reaches the speaker:
+  - If `speak()` throws (TTS error), still call `resumeListening()` (already done in catch) so JARVIS doesn't appear dead.
+  - Add a one-off console warn when greeting is skipped because `greetedRef.current === true` to make debugging easier.
+- Pause fix from §1 prevents the visible "auto-end" after a few seconds (status was being flipped to `armed`).
 
-- Broaden wake regex to also match "hey jarvis" / "hai jarvis" / "halo jarvis": `/\b(hey |hai |halo |hi )?jarvis\b/i`.
-- After every `speak()` finishes inside a session, if user doesn't continue within the silence window, re-arm wake recognition silently (no greeting — `greetedRef` already gates this).
-- In `endSession`, always call `startWakeRecognition()` at the end (currently only conditional).
-- Ensure `wakePausedRef` only blocks when the user explicitly toggled the Privacy panel.
-- Add a watchdog `setInterval` (every 8s) that checks: if no active session AND wake recognizer is not running AND not paused → restart it. Covers cases where Chrome silently kills recognition.
-- If the user transcript contains the phrases 'end call', 'that's all', or 'end session', immediately trigger the endSession logic to close the current active session.
+## 4. Vision: finger counting + simple OCR
 
-## 3. Reliable Vision Mode (camera Q&A)
+**`src/lib/ai.functions.ts`** — extend `analyzeVision` so the caller can pass a `mode` hint:
 
-`captureFrame` and `analyzeVision` already work end-to-end, but the Indonesian phrases the user wants ("angka berapa ini?", "benda apa ini?", "ini apa?", "berapa jari", etc.) aren't matched by `VISION_INTENT`, so the request falls through to plain chat (no image sent).
+```ts
+visionSchema = z.object({
+  prompt, imageBase64, mimeType,
+  mode: z.enum(["general","count_fingers","read_number"]).optional()
+})
+```
 
-**Changes in `src/routes/index.tsx`:**
+Server prepends a stricter system instruction per mode:
+- `count_fingers`: "Count the number of clearly extended human fingers visible. Reply with ONLY the integer (e.g. '2'). If none visible say '0'."
+- `read_number`: "Read the digits/number visible in the image. Reply with ONLY the number, no words. If unreadable say 'tidak terbaca'."
 
-- Expand `VISION_INTENT` to cover:
-  - `angka berapa`, `berapa (jari|ini)`, `benda apa`, `ini apa`, `apa ini`, `lihat ini`, `coba lihat`
-  - English: `how many fingers`, `what number`, `what is this`, `identify this`, `count`
-- When `visionOn` is **false** but a vision intent fires, auto-enable the camera (`toggleVision()`), wait ~600ms for the first frame, then capture and analyze — instead of replying "Vision mode is offline".
-- Guard `captureFrame` against zero-dimension video: if `v.videoWidth === 0`, wait one `requestAnimationFrame` and retry up to 5 times before failing.
-- Pass a stronger system hint to `analyzeVision` via the user prompt when the question is in Indonesian (e.g. prepend `"Jawab dalam Bahasa Indonesia singkat dan tepat. "`) so JARVIS answers in the same language.
+**`src/routes/index.tsx`** — in `runVisionTurn`:
+- Detect intent with two new regexes:
+  - `FINGER_INTENT = /(berapa jari|how many fingers|jumlah jari)/i`
+  - `NUMBER_INTENT = /(angka berapa|what number|baca angka|read (the )?number)/i`
+- Pass `mode: "count_fingers" | "read_number" | undefined` to `vision({ data: { … } })`.
+- Capture two frames 150 ms apart and send the sharper one (higher Laplacian variance via a tiny canvas pass) to reduce blur-induced errors. Optional — keep single frame if simpler.
+- For Indonesian queries, prepend the existing `ID_LANG_HINT` instruction so the answer stays in Indonesian (e.g. "2 jari, Sir.").
 
-## Technical Details
+## 5. Out of scope
+- ElevenLabs, weather, privacy panel, chat history UI — unchanged.
+- No new dependencies; counting/OCR is handled by Gemini multimodal.
 
-**Files touched**
-
-- `src/routes/index.tsx` — orb `transformTemplate`, wake regex + watchdog, expanded `VISION_INTENT`, auto-enable camera on vision intent, robust `captureFrame`.
-- `src/styles.css` — remove `coreTalk` animation from `.ai-core--speaking`, delete `@keyframes coreTalk` block.
-
-**No changes to:**
-
-- `src/lib/ai.functions.ts` (Gemini multimodal call already correct).
-- ElevenLabs, weather, map, privacy, or chat history logic.
-
-## Out of scope
-
-- Object tracking across frames or sending multiple frames.
-- Changing the wake word to a custom phrase.
-- Continuous (multi-turn) listening without ending the turn — current single-utterance flow stays.
+## Files touched
+- `src/routes/index.tsx` — pause/status fix, HUD split, finger/number intents, vision mode hints.
+- `src/styles.css` — orb stability rules, `.ai-hud-decor` overlay + slide animation.
+- `src/lib/ai.functions.ts` — optional `mode` field with stricter system prompt.
