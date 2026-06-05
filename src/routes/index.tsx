@@ -1122,7 +1122,37 @@ function Index() {
         </button>
       )}
 
-      {/* Orb + HUD */}
+      {/* HUD decor (stays full-screen; slides outward in map mode) */}
+      <div className={`ai-hud-decor ${mapMode ? "ai-hud-decor--map" : ""}`} aria-hidden="true">
+        <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
+          <g className="ai-hud-decor__left">
+            <line x1="0" y1="400" x2="460" y2="400" stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none" />
+            <g fill="rgba(160,220,255,0.9)">
+              {Array.from({ length: 14 }).map((_, i) => (
+                <circle key={`l-${i}`} cx={40 + i * 35} cy={i % 2 === 0 ? 260 : 340} r="1.5" />
+              ))}
+            </g>
+            <g fontFamily="JetBrains Mono, monospace" fill="rgba(170,225,255,0.85)" fontSize="10" letterSpacing="2">
+              <text x="40" y="430">JARVIS</text>
+              <text x="40" y="444" opacity="0.6">v1.0.7 // ONLINE</text>
+            </g>
+          </g>
+          <g className="ai-hud-decor__right">
+            <line x1="740" y1="220" x2="1200" y2="220" stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none" />
+            <g fill="rgba(160,220,255,0.9)">
+              {Array.from({ length: 14 }).map((_, i) => (
+                <circle key={`r-${i}`} cx={720 + i * 35} cy={i % 2 === 0 ? 300 : 220} r="1.5" />
+              ))}
+            </g>
+            <g fontFamily="JetBrains Mono, monospace" fill="rgba(170,225,255,0.85)" fontSize="10" letterSpacing="2">
+              <text x="760" y="200">SYS_STATUS: OPTIMAL</text>
+              <text x="760" y="214">SCAN_ACTIVE [00.0.2]</text>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      {/* Orb + rings (shrinks/moves to corner in map mode) */}
       <motion.div
         className={`ai-orb-wrap ${mapMode ? "ai-orb-wrap--map" : ""}`}
         animate={mapMode ? { rotate: 360 } : { rotate: 0 }}
@@ -1133,26 +1163,6 @@ function Index() {
             : `translate(-50%, -50%) ${generated}`
         }
       >
-        <svg className="ai-hud-lines" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
-          <g stroke="rgba(100,190,255,0.45)" strokeWidth="1" fill="none">
-            <line x1="0" y1="400" x2="460" y2="400" />
-            <line x1="740" y1="220" x2="1200" y2="220" />
-          </g>
-          <g fill="rgba(160,220,255,0.9)">
-            {Array.from({ length: 14 }).map((_, i) => (
-              <circle key={`l-${i}`} cx={40 + i * 35} cy={i % 2 === 0 ? 260 : 340} r="1.5" />
-            ))}
-            {Array.from({ length: 14 }).map((_, i) => (
-              <circle key={`r-${i}`} cx={720 + i * 35} cy={i % 2 === 0 ? 300 : 220} r="1.5" />
-            ))}
-          </g>
-          <g fontFamily="JetBrains Mono, monospace" fill="rgba(170,225,255,0.85)" fontSize="10" letterSpacing="2">
-            <text x="760" y="200">SYS_STATUS: OPTIMAL</text>
-            <text x="760" y="214">SCAN_ACTIVE [00.0.2]</text>
-            <text x="40" y="430">JARVIS</text>
-            <text x="40" y="444" opacity="0.6">v1.0.7 // ONLINE</text>
-          </g>
-        </svg>
 
         <svg className="ai-ring ai-ring--1" viewBox="0 0 300 300">
           <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(120,200,255,0.5)" strokeWidth="1" />
