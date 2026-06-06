@@ -797,54 +797,25 @@ function Index() {
     setAttachedFiles([]);
   }, []);
 
-  // ---------- Mic visualizer (user input ring) ----------
+  // ---------- Synthetic listening pulse (no extra mic stream — avoids conflict with SpeechRecognition) ----------
   useEffect(() => {
     const active = status === "listening" && sessionActive && !muted;
     if (!active) {
       if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
       micRafRef.current = null;
-      micStreamRef.current?.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-      micAnalyserRef.current = null;
       setMicPulse(0);
       return;
     }
-    let cancelled = false;
-    (async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
-        micStreamRef.current = stream;
-        const Ctx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
-        const ctx: AudioContext = micCtxRef.current ?? new Ctx();
-        micCtxRef.current = ctx;
-        if (ctx.state === "suspended") ctx.resume().catch(() => {});
-        const src = ctx.createMediaStreamSource(stream);
-        const an = ctx.createAnalyser();
-        an.fftSize = 256;
-        src.connect(an);
-        micAnalyserRef.current = an;
-        const buf = new Uint8Array(an.frequencyBinCount);
-        const tick = () => {
-          if (!micAnalyserRef.current) return;
-          micAnalyserRef.current.getByteFrequencyData(buf);
-          let s = 0;
-          for (let i = 0; i < buf.length; i++) s += buf[i];
-          setMicPulse(s / buf.length / 255);
-          micRafRef.current = requestAnimationFrame(tick);
-        };
-        micRafRef.current = requestAnimationFrame(tick);
-      } catch {
-        /* ignore */
-      }
-    })();
+    const tick = () => {
+      const t = performance.now();
+      const v = 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(t / 240));
+      setMicPulse(v);
+      micRafRef.current = requestAnimationFrame(tick);
+    };
+    micRafRef.current = requestAnimationFrame(tick);
     return () => {
-      cancelled = true;
       if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
       micRafRef.current = null;
-      micStreamRef.current?.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-      micAnalyserRef.current = null;
     };
   }, [status, sessionActive, muted]);
 
