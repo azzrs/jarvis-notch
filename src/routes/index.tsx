@@ -736,6 +736,7 @@ function Index() {
 
   const handleOrbClick = useCallback(() => {
     setRippleKey((k) => k + 1);
+    unlockAudio(); // ensure subsequent TTS Audio.play() is allowed (incl. wake-word triggered)
     if (status === "thinking") return;
     if (sessionRef.current) {
       pauseConversation();
@@ -746,7 +747,7 @@ function Index() {
       if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
     }
     startSession();
-  }, [status, startSession, pauseConversation, errorMsg]);
+  }, [status, startSession, pauseConversation, errorMsg, unlockAudio]);
 
   const handleFilePick = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
