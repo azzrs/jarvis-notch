@@ -332,6 +332,11 @@ function Index() {
       typeof window !== "undefined" &&
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SR) return;
+    // Make sure wake recognizer isn't holding the mic
+    try { wakeRecognitionRef.current?.abort?.(); } catch { /* noop */ }
+    try { wakeRecognitionRef.current?.stop(); } catch { /* noop */ }
+    wakeRecognitionRef.current = null;
+
     try { recognitionRef.current?.abort?.(); } catch { /* noop */ }
     try { recognitionRef.current?.stop(); } catch { /* noop */ }
     recognitionRef.current = null;
@@ -344,6 +349,7 @@ function Index() {
     rec.onresult = (e: any) => {
       clearSilenceTimer();
       listeningRef.current = false;
+      recRestartsRef.current = { count: 0, windowStart: 0 };
       const text = e.results[0][0].transcript;
       handleTranscript(text);
     };
@@ -353,11 +359,25 @@ function Index() {
     };
     rec.onend = () => {
       if (listeningRef.current && sessionRef.current && !mutedRef.current) {
+        // Backoff: stop hammering if recognition keeps ending immediately
+        const now = Date.now();
+        const w = recRestartsRef.current;
+        if (now - w.windowStart > 10000) {
+          w.windowStart = now;
+          w.count = 0;
+        }
+        w.count++;
+        if (w.count > 6) {
+          listeningRef.current = false;
+          setStatus("paused");
+          setErrorMsg("Mikrofon sibuk. Tap orb untuk lanjut.");
+          return;
+        }
         setTimeout(() => {
           if (listeningRef.current && sessionRef.current && !mutedRef.current) {
             beginRecognition();
           }
-        }, 300);
+        }, 600);
       }
     };
     listeningRef.current = true;
@@ -372,7 +392,7 @@ function Index() {
       await speak(QUIET_PROMPT);
     }, 30000);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearSilenceTimer, stopRecognition, pushHistory]);
+  }, [clearSilenceTimer, stopRecognition, pushHistory, setError]);
 
   const resumeListening = useCallback(() => {
     if (!sessionRef.current || mutedRef.current) {
