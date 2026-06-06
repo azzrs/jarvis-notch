@@ -81,9 +81,6 @@ function Index() {
   const prevCamBeforeShareRef = useRef<boolean>(false);
 
   const historyRef = useRef<ChatMsg[]>([]);
-  const micStreamRef = useRef<MediaStream | null>(null);
-  const micAnalyserRef = useRef<AnalyserNode | null>(null);
-  const micCtxRef = useRef<AudioContext | null>(null);
   const micRafRef = useRef<number | null>(null);
   const wakePausedRef = useRef(false);
   const recognitionRef = useRef<any>(null);
