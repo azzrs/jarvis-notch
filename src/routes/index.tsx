@@ -81,9 +81,6 @@ function Index() {
   const prevCamBeforeShareRef = useRef<boolean>(false);
 
   const historyRef = useRef<ChatMsg[]>([]);
-  const micStreamRef = useRef<MediaStream | null>(null);
-  const micAnalyserRef = useRef<AnalyserNode | null>(null);
-  const micCtxRef = useRef<AudioContext | null>(null);
   const micRafRef = useRef<number | null>(null);
   const wakePausedRef = useRef(false);
   const recognitionRef = useRef<any>(null);
@@ -108,6 +105,8 @@ function Index() {
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const geoRef = useRef<{ lat: number; lon: number } | null>(null);
   const errorTimerRef = useRef<number | null>(null);
+  const audioUnlockedRef = useRef(false);
+  const recRestartsRef = useRef<{ count: number; windowStart: number }>({ count: 0, windowStart: 0 });
 
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
@@ -132,6 +131,20 @@ function Index() {
       setStatus((s) => (s === "error" ? "idle" : s));
     }, 6000);
   }, []);
+
+  // 50ms silent MP3 — used to "unlock" audio autoplay from a user gesture
+  const SILENT_MP3_DATA_URL =
+    "data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz3qZTw7Uh/aelOiUUFB0pUaCkE7sQFvfvg8VAUiFQTVAwzMpUSEsKxgQbpVWj/8AAAJAY/EAA5MEzcMxAAGOMQxBgI3wuiYbCD6OBQwhBhEgRDIgYBoOgaA2GhRgM5jaiQYBgGaG1Ix5wIyEgGYhAg0NoiAYbjAQYAQwOAGwgIA2BgQAYECDQ8FAGEBAxoOQGAYBcMA4AjAJgEMA8AYDIBhwHQDPzMGzNkSMyMA0wjMNQYBgEAEAYWQMA4AwAzCMgwAQNMOLDmwfMmwgMgQNMHQEMRACMagEDAQAjAOAGAYBVL+L4lAACQVMBBoIgWAxgWADEgPGAtBYTjxxRABYoEAFgYAQABMRAVMOPLNKZeXrHF1iMOAUMOBmAACDAGYABBgUM8VHvHF1eXqZBSYbjmYIimL45iwGmJAyZkB4UBQXAQwAGAOPb1RnQwAGgEwwMxJgKDIBA///70sQjg/qB+VHMaSPCfFmwAvDfgGYTGW7HCY8DKZQ4LpncqXgUSCBVuAQOhWGoAA8DQOh4MQyDQOg6FoXh+E4ZB+IQ6CYNAuFobiCCw3DEKw7BQYg6CIIA6CIIg2BkVgQDoCw6BgQAUKQQAYBg2BgIAaCwHAYBwBgGAYBwHAaBwHAYBwHAcBwHAcBwHAcBwHAcBwHAYBwHAcBwHAcBwHAcBwHAcBwHAYBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAcBwHAc";
+  const unlockAudio = useCallback(() => {
+    if (audioUnlockedRef.current) return;
+    try {
+      const a = new Audio(SILENT_MP3_DATA_URL);
+      a.volume = 0;
+      a.muted = true;
+      a.play().then(() => { audioUnlockedRef.current = true; }).catch(() => { /* noop */ });
+    } catch { /* noop */ }
+  }, []);
+
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current !== null) {
@@ -316,6 +329,11 @@ function Index() {
       typeof window !== "undefined" &&
       ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
     if (!SR) return;
+    // Make sure wake recognizer isn't holding the mic
+    try { wakeRecognitionRef.current?.abort?.(); } catch { /* noop */ }
+    try { wakeRecognitionRef.current?.stop(); } catch { /* noop */ }
+    wakeRecognitionRef.current = null;
+
     try { recognitionRef.current?.abort?.(); } catch { /* noop */ }
     try { recognitionRef.current?.stop(); } catch { /* noop */ }
     recognitionRef.current = null;
@@ -328,6 +346,7 @@ function Index() {
     rec.onresult = (e: any) => {
       clearSilenceTimer();
       listeningRef.current = false;
+      recRestartsRef.current = { count: 0, windowStart: 0 };
       const text = e.results[0][0].transcript;
       handleTranscript(text);
     };
@@ -337,11 +356,25 @@ function Index() {
     };
     rec.onend = () => {
       if (listeningRef.current && sessionRef.current && !mutedRef.current) {
+        // Backoff: stop hammering if recognition keeps ending immediately
+        const now = Date.now();
+        const w = recRestartsRef.current;
+        if (now - w.windowStart > 10000) {
+          w.windowStart = now;
+          w.count = 0;
+        }
+        w.count++;
+        if (w.count > 6) {
+          listeningRef.current = false;
+          setStatus("paused");
+          setErrorMsg("Mikrofon sibuk. Tap orb untuk lanjut.");
+          return;
+        }
         setTimeout(() => {
           if (listeningRef.current && sessionRef.current && !mutedRef.current) {
             beginRecognition();
           }
-        }, 300);
+        }, 600);
       }
     };
     listeningRef.current = true;
@@ -356,7 +389,7 @@ function Index() {
       await speak(QUIET_PROMPT);
     }, 30000);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearSilenceTimer, stopRecognition, pushHistory]);
+  }, [clearSilenceTimer, stopRecognition, pushHistory, setError]);
 
   const resumeListening = useCallback(() => {
     if (!sessionRef.current || mutedRef.current) {
@@ -381,11 +414,23 @@ function Index() {
       return;
     }
     setStatus("speaking");
+    let audioB64 = "";
     try {
-      const { audio } = await tts({ data: { text } });
-      const url = `data:audio/mpeg;base64,${audio}`;
+      const r = await tts({ data: { text } });
+      audioB64 = r.audio;
+    } catch (e: any) {
+      stopPulse();
+      setError(e?.message ?? "Suara JARVIS gagal dimuat.");
+      if (sessionRef.current) resumeListening();
+      else setStatus("idle");
+      return;
+    }
+    try {
+      const url = `data:audio/mpeg;base64,${audioB64}`;
       const a = new Audio(url);
       a.crossOrigin = "anonymous";
+      a.volume = 1;
+      a.muted = false;
       audioRef.current = a;
       attachAnalyser(a);
       const resume = () => {
@@ -396,13 +441,29 @@ function Index() {
       };
       a.onended = resume;
       a.onerror = resume;
-      await a.play();
+      try {
+        await a.play();
+      } catch (playErr: any) {
+        stopPulse();
+        audioRef.current = null;
+        if (playErr?.name === "NotAllowedError") {
+          listeningRef.current = false;
+          setSessionActive(false);
+          sessionRef.current = false;
+          setStatus("paused");
+          setErrorMsg("Tap orb untuk mengaktifkan suara JARVIS.");
+        } else {
+          setError("Audio gagal diputar.");
+          if (sessionRef.current) resumeListening();
+          else setStatus("idle");
+        }
+      }
     } catch {
       stopPulse();
       if (sessionRef.current) resumeListening();
       else setStatus("idle");
     }
-  }, [tts, resumeListening, stopRecognition, attachAnalyser, stopPulse]);
+  }, [tts, resumeListening, stopRecognition, attachAnalyser, stopPulse, setError]);
 
   // ---------- Geolocation + weather ----------
   const requestGeo = useCallback(() => {
@@ -672,6 +733,7 @@ function Index() {
 
   const handleOrbClick = useCallback(() => {
     setRippleKey((k) => k + 1);
+    unlockAudio(); // ensure subsequent TTS Audio.play() is allowed (incl. wake-word triggered)
     if (status === "thinking") return;
     if (sessionRef.current) {
       pauseConversation();
@@ -682,7 +744,7 @@ function Index() {
       if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
     }
     startSession();
-  }, [status, startSession, pauseConversation, errorMsg]);
+  }, [status, startSession, pauseConversation, errorMsg, unlockAudio]);
 
   const handleFilePick = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
@@ -797,54 +859,25 @@ function Index() {
     setAttachedFiles([]);
   }, []);
 
-  // ---------- Mic visualizer (user input ring) ----------
+  // ---------- Synthetic listening pulse (no extra mic stream — avoids conflict with SpeechRecognition) ----------
   useEffect(() => {
     const active = status === "listening" && sessionActive && !muted;
     if (!active) {
       if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
       micRafRef.current = null;
-      micStreamRef.current?.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-      micAnalyserRef.current = null;
       setMicPulse(0);
       return;
     }
-    let cancelled = false;
-    (async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
-        micStreamRef.current = stream;
-        const Ctx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
-        const ctx: AudioContext = micCtxRef.current ?? new Ctx();
-        micCtxRef.current = ctx;
-        if (ctx.state === "suspended") ctx.resume().catch(() => {});
-        const src = ctx.createMediaStreamSource(stream);
-        const an = ctx.createAnalyser();
-        an.fftSize = 256;
-        src.connect(an);
-        micAnalyserRef.current = an;
-        const buf = new Uint8Array(an.frequencyBinCount);
-        const tick = () => {
-          if (!micAnalyserRef.current) return;
-          micAnalyserRef.current.getByteFrequencyData(buf);
-          let s = 0;
-          for (let i = 0; i < buf.length; i++) s += buf[i];
-          setMicPulse(s / buf.length / 255);
-          micRafRef.current = requestAnimationFrame(tick);
-        };
-        micRafRef.current = requestAnimationFrame(tick);
-      } catch {
-        /* ignore */
-      }
-    })();
+    const tick = () => {
+      const t = performance.now();
+      const v = 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(t / 240));
+      setMicPulse(v);
+      micRafRef.current = requestAnimationFrame(tick);
+    };
+    micRafRef.current = requestAnimationFrame(tick);
     return () => {
-      cancelled = true;
       if (micRafRef.current) cancelAnimationFrame(micRafRef.current);
       micRafRef.current = null;
-      micStreamRef.current?.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-      micAnalyserRef.current = null;
     };
   }, [status, sessionActive, muted]);
 
