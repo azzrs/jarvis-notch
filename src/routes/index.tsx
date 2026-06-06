@@ -417,11 +417,23 @@ function Index() {
       return;
     }
     setStatus("speaking");
+    let audioB64 = "";
     try {
-      const { audio } = await tts({ data: { text } });
-      const url = `data:audio/mpeg;base64,${audio}`;
+      const r = await tts({ data: { text } });
+      audioB64 = r.audio;
+    } catch (e: any) {
+      stopPulse();
+      setError(e?.message ?? "Suara JARVIS gagal dimuat.");
+      if (sessionRef.current) resumeListening();
+      else setStatus("idle");
+      return;
+    }
+    try {
+      const url = `data:audio/mpeg;base64,${audioB64}`;
       const a = new Audio(url);
       a.crossOrigin = "anonymous";
+      a.volume = 1;
+      a.muted = false;
       audioRef.current = a;
       attachAnalyser(a);
       const resume = () => {
@@ -432,13 +444,29 @@ function Index() {
       };
       a.onended = resume;
       a.onerror = resume;
-      await a.play();
+      try {
+        await a.play();
+      } catch (playErr: any) {
+        stopPulse();
+        audioRef.current = null;
+        if (playErr?.name === "NotAllowedError") {
+          listeningRef.current = false;
+          setSessionActive(false);
+          sessionRef.current = false;
+          setStatus("paused");
+          setErrorMsg("Tap orb untuk mengaktifkan suara JARVIS.");
+        } else {
+          setError("Audio gagal diputar.");
+          if (sessionRef.current) resumeListening();
+          else setStatus("idle");
+        }
+      }
     } catch {
       stopPulse();
       if (sessionRef.current) resumeListening();
       else setStatus("idle");
     }
-  }, [tts, resumeListening, stopRecognition, attachAnalyser, stopPulse]);
+  }, [tts, resumeListening, stopRecognition, attachAnalyser, stopPulse, setError]);
 
   // ---------- Geolocation + weather ----------
   const requestGeo = useCallback(() => {
