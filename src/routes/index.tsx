@@ -108,6 +108,8 @@ function Index() {
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const geoRef = useRef<{ lat: number; lon: number } | null>(null);
   const errorTimerRef = useRef<number | null>(null);
+  const audioUnlockedRef = useRef(false);
+  const recRestartsRef = useRef<{ count: number; windowStart: number }>({ count: 0, windowStart: 0 });
 
   const QUIET_PROMPT =
     "It appears you have gone quiet, Sir. Are you still there? Please let me know if you require any assistance or if we are simply enjoying a moment of silence. I remain on standby whenever you are ready to proceed.";
