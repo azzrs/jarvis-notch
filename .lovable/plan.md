@@ -1,49 +1,33 @@
-# Perbaikan: JARVIS listening terus tanpa respon & tidak bicara
+# Rapikan kembali layar utama JARVIS
 
-## Akar masalah
+## Tujuan
 
-Dari pembacaan `src/routes/index.tsx`:
+Pulihkan komposisi tampilan yang sudah ada: orb biru di tengah, brand dan jam di kiri atas, Vision dan status Online di kanan atas, chat di kiri bawah, serta tombol Float di kanan bawah. Tidak membuat desain baru dan tidak mengubah fungsi suara atau mikrofon.
 
-1. **Dua `getUserMedia({audio:true})` stream paralel** — `beginRecognition()` membuka SpeechRecognition (yang internal sudah memegang mikrofon), lalu efek "Mic visualizer" di baris 801–849 membuka stream mic kedua untuk analyser setiap kali `status === "listening"`. Di Chrome, dua konsumer mic yang dibuka berurutan sering membuat SpeechRecognition gagal menerima audio → `onresult` tidak pernah dipanggil → `onend` fire → auto-restart loop → "listening terus tanpa respon". Inilah penyebab utama JARVIS tidak pernah mencerna perintah.
-2. **TTS gagal silently** — di `speak()` (baris 375–405) `await tts(...)` lalu `new Audio(url).play()`. Bila `play()` ditolak (autoplay policy saat dipicu wake-word tanpa gesture, atau saat fetch TTS error / rate-limit), `catch` hanya `resumeListening()` tanpa pesan apa pun. User melihat orb idle/listening tapi tidak mendengar apa-apa, dan tidak tahu kenapa.
-3. **Restart recognition agresif** — saat `onend` cepat (mis. autoplay block atau mic dipakai konsumer lain), `setTimeout(..., 300)` di `rec.onend` membuat loop ratusan recognizer/menit, makin memperburuk konflik mic.
-4. **Wake-word memicu `startSession` tanpa user-gesture** — greeting `speak()` dipanggil tanpa activation, `Audio.play()` ditolak browser. Tidak ada unlock audio dari klik sebelumnya yang dipertahankan.
+## Temuan yang sudah diperiksa
 
-## Perbaikan
+- Preview yang terbuka menampilkan orb, header, garis dekoratif, dan tombol bawah; belum mereproduksi seluruh elemen hilang.
+- Aturan tampilan memakai ukuran orb tetap 380 px, inti 220 px, dan posisi absolut. File tampilan belum memiliki aturan penyesuaian ukuran layar.
+- Preview yang diperiksa menggunakan ukuran berbeda dari area preview pengguna, sehingga hasilnya belum memastikan masalah pada ukuran layar pengguna.
 
-### 1. `src/routes/index.tsx` — hentikan konflik mic visualizer ↔ SpeechRecognition
+## Langkah perbaikan
 
-- Hapus efek `getUserMedia` di blok "Mic visualizer" (baris 800–849).
-- Ganti dengan pulse sintetis ringan: `setMicPulse(0.4 + 0.3*Math.sin(t/250))` di `requestAnimationFrame` selama `status === "listening" && sessionActive && !muted`. Pulse tetap menghidupkan orb tapi tidak mengambil mic. Hapus ref `micStreamRef`/`micCtxRef`/`micAnalyserRef` yang tidak lagi dipakai (atau biarkan deklarasinya, cukup tidak diisi).
+1. **Konfirmasi tampilan pada ukuran yang terdampak.** Periksa pada area 914 × 625 dan bandingkan riwayat tampilan sebelum perbaikan suara. Gunakan susunan lama sebagai acuan, tanpa membatalkan perbaikan suara.
+2. **Rapikan orb dan dekorasi.** Pertahankan orb tepat di tengah dengan ukuran yang menyesuaikan ruang tersedia. Selaraskan cincin dan garis dekoratif agar tidak bertabrakan dengan header atau tombol bawah.
+3. **Rapikan bagian atas.** Pertahankan brand dan jam di kiri, tombol serta Online di kanan. Sesuaikan jarak dan susunan saat ruang menyempit agar tidak bertumpuk atau terpotong.
+4. **Amankan panel dan kontrol.** Pertahankan posisi tombol chat dan Float. Batasi panel chat, panel privasi, serta pesan error agar tetap di dalam layar. Rapikan urutan lapisan hanya jika pemeriksaan menunjukkan elemen tertutup.
+5. **Periksa hasil di layar berjalan.** Pastikan orb tetap terpusat, elemen penting terlihat, tombol dapat diklik, dan panel chat/privasi tidak keluar layar. Periksa tampilan setelah memuat ulang serta pada layar lebar dan sempit.
 
-### 2. `speak()` lebih tahan kegagalan & memberi sinyal
+## Batas perubahan
 
-- Tampilkan pesan error singkat lewat `setError` saat TTS fetch gagal atau `a.play()` reject, supaya tahu kenapa JARVIS bisu (mis. "Suara diblokir browser — klik orb sekali").
-- Sebelum `a.play()`, panggil `a.muted = false; a.volume = 1;` lalu bungkus `play()` dengan try/catch sendiri. Jika reject dengan `NotAllowedError`, set `errorMsg = "Tap orb untuk mengaktifkan suara"` dan jangan auto-loop balik ke listening (biar tidak kelihatan "listening tanpa respon"); set `status = "paused"`.
-
-### 3. Audio-unlock saat user pertama interaksi
-
-- Pada `handleOrbClick` (dan saat `startSession` dipicu oleh klik), play sekali `new Audio()` dengan blob silence (`"data:audio/mp3;base64,SUQzBA..."` ~50ms) untuk "unlock" autoplay. Simpan flag `audioUnlockedRef`. Wake-word selanjutnya bisa `speak()` tanpa diblokir.
-- Saat greeting pertama di `startSession` (dari klik orb), prosedur unlock dijalankan sebelum `await tts(...)`.
-
-### 4. Backoff restart recognition
-
-- Tambah `recRestartCountRef` di `beginRecognition`. Reset jadi 0 ketika `onresult` sukses. Di `onend`, jika count > 5 dalam 10 detik, hentikan restart, set `status = "paused"`, dan `setErrorMsg("Mikrofon sibuk — coba klik orb lagi")`. Mencegah loop tak terbatas dan memberi feedback.
-- Naikkan delay restart `300ms → 600ms`, dan pastikan `rec.abort()` dipanggil sebelum membuat instance baru.
-
-### 5. Pastikan wake-recognition tidak overlap dengan command-recognition
-
-- Di `beginRecognition`, panggil `stopWakeRecognition()` di awal (sekarang hanya dipanggil di `startSession`, tapi `resumeListening` setelah TTS tidak menjamin wake mati bila watchdog sudah menghidupkannya kembali).
-- Di `pauseConversation`/`endSession` flow, biarkan apa adanya (sudah benar pasca-perbaikan sebelumnya).
-
-## Tidak diubah
-
-- Logika vision (`runVisionTurn`, mode `count_fingers` / `read_number`), routing transcript, map mode, dan layout HUD tidak disentuh.
-- `src/lib/ai.functions.ts`, `src/styles.css`, dan font loader yang sudah benar.
-- Pertahankan tampilan display sebelumnya
+- Tetap memakai warna, font, orb, dan efek JARVIS yang sekarang.
+- Tidak mengubah logika mic, suara, AI, kamera, peta, atau penyimpanan.
+- Tidak menambah elemen atau fitur baru.
 
 ## Detail teknis
 
-- Pulse sintetis pakai `performance.now()` agar mulus, dan dimatikan saat status berubah.
-- Audio unlock blob: 1 frame MP3 silence (base64 ~120 char) di-inline sebagai konstanta `SILENT_MP3_DATA_URL`.
-- Pesan error muncul lewat mekanisme `setError` existing (sudah punya auto-hide timer).
+- Perubahan utama di `src/styles.css`; penyesuaian struktur tampilan di `src/routes/index.tsx` hanya bila diperlukan.
+- Pisahkan pemusatan orb dari transform animasinya bila hasil pemeriksaan menunjukkan konflik.
+- Gunakan aturan ukuran berbasis lebar dan tinggi viewport, termasuk ruang aman untuk header dan kontrol bawah.
+- Pertahankan pemuatan font melalui head dokumen; jangan mengembalikan impor font jarak jauh ke CSS.
+- Validasi error kompilasi dan browser sesudah perubahan, serta uji interaksi panel tanpa mengubah fungsi suara.
